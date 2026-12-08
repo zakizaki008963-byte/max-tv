@@ -1,0 +1,158 @@
+@import "tailwindcss";
+
+:root {
+  --accent: #e9b949;
+  --accent-2: #f6d67c;
+  --accent-deep: #9a731c;
+  --accent-ink: #241a04;
+  --cream: #f7eed8;
+  --cream-dim: #cbbf9e;
+  --bg-1: #8a6f2d;
+  --bg-2: #4a3d18;
+  --bg-3: #241d0c;
+  --panel: #100e09;
+  --panel-2: #1a1610;
+  --live: #e02424;
+}
+
+[data-theme="ruby"] {
+  --accent: #e05252;
+  --accent-2: #f29a8a;
+  --accent-deep: #8f2626;
+  --accent-ink: #250606;
+  --bg-1: #7c3a2c;
+  --bg-2: #43201a;
+  --bg-3: #200f0b;
+}
+[data-theme="emerald"] {
+  --accent: #3fc08a;
+  --accent-2: #8fe6bd;
+  --accent-deep: #1d6b49;
+  --accent-ink: #042315;
+  --bg-1: #2f6b4d;
+  --bg-2: #1c4030;
+  --bg-3: #0c1f16;
+}
+[data-theme="midnight"] {
+  --accent: #5aa7e8;
+  --accent-2: #a5d2f6;
+  --accent-deep: #265a8a;
+  --accent-ink: #061825;
+  --bg-1: #2b4a6b;
+  --bg-2: #182c43;
+  --bg-3: #0b1420;
+}
+
+* { -webkit-tap-highlight-color: transparent; }
+
+html, body, #root { height: 100%; }
+
+body {
+  margin: 0;
+  font-family: "Tajawal", system-ui, sans-serif;
+  color: var(--cream);
+  background: var(--bg-3);
+  overflow: hidden;
+}
+
+.font-display { font-family: "Lalezar", "Tajawal", sans-serif; }
+
+.app-bg {
+  background:
+    radial-gradient(120% 90% at 80% -10%, rgba(255, 235, 170, 0.28), transparent 55%),
+    radial-gradient(100% 80% at 10% 110%, rgba(0, 0, 0, 0.55), transparent 60%),
+    linear-gradient(160deg, var(--bg-1) 0%, var(--bg-2) 48%, var(--bg-3) 100%);
+}
+.app-bg::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 3px 3px;
+  mix-blend-mode: overlay;
+}
+
+.accent-text { color: var(--accent); }
+.accent-bg { background: var(--accent); color: var(--accent-ink); }
+.btn-gold {
+  background: linear-gradient(180deg, var(--accent-2), var(--accent) 55%, var(--accent-deep));
+  color: var(--accent-ink);
+  box-shadow: 0 6px 24px -6px color-mix(in srgb, var(--accent) 60%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+.btn-gold:hover { filter: brightness(1.08); }
+.btn-gold:active { transform: scale(0.97); }
+
+.glass {
+  background: rgba(255, 250, 235, 0.08);
+  border: 1px solid rgba(255, 250, 235, 0.14);
+  backdrop-filter: blur(6px);
+}
+.panel {
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+/* ---------- scrollbars ---------- */
+.scroll-y { overflow-y: auto; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--accent) 45%, transparent) transparent; }
+.scroll-x { overflow-x: auto; scrollbar-width: none; }
+.scroll-x::-webkit-scrollbar { display: none; }
+.scroll-y::-webkit-scrollbar { width: 4px; }
+.scroll-y::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 99px; }
+
+/* ---------- keyframes ---------- */
+@keyframes rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+@keyframes pop { 0% { opacity: 0; transform: scale(0.86); } 60% { transform: scale(1.04); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes shine { 0% { transform: translateX(120%) skewX(-18deg); } 100% { transform: translateX(-220%) skewX(-18deg); } }
+@keyframes pulse-dot { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.55; transform: scale(0.75); } }
+@keyframes float-slow { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+@keyframes marquee-glow { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
+@keyframes spin-slow { to { transform: rotate(360deg); } }
+@keyframes toast-in { from { opacity: 0; transform: translateY(-14px) scale(0.95); } to { opacity: 1; transform: none; } }
+@keyframes eq1 { 0%,100%{height:30%} 50%{height:95%} }
+@keyframes eq2 { 0%,100%{height:80%} 50%{height:25%} }
+@keyframes eq3 { 0%,100%{height:50%} 50%{height:100%} }
+
+.anim-rise { animation: rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.anim-pop { animation: pop 0.5s cubic-bezier(0.2, 0.7, 0.3, 1.3) both; }
+.d1 { animation-delay: 0.08s; } .d2 { animation-delay: 0.16s; } .d3 { animation-delay: 0.24s; }
+.d4 { animation-delay: 0.32s; } .d5 { animation-delay: 0.4s; } .d6 { animation-delay: 0.5s; }
+
+.shine-wrap { position: relative; overflow: hidden; }
+.shine-wrap::after {
+  content: "";
+  position: absolute;
+  top: -20%;
+  bottom: -20%;
+  width: 40%;
+  left: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+  animation: shine 2.6s ease-in-out infinite;
+}
+
+.live-dot { animation: pulse-dot 1.4s ease-in-out infinite; }
+.spin-slow { animation: spin-slow 1.1s linear infinite; }
+.toast-in { animation: toast-in 0.3s ease both; }
+
+.card-hover { transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease; }
+.card-hover:hover { transform: translateY(-4px); box-shadow: 0 16px 40px -18px rgba(0, 0, 0, 0.8); }
+.card-hover:active { transform: scale(0.97); }
+
+.eq-bar { width: 3px; border-radius: 2px; background: var(--accent); }
+.eq-bar:nth-child(1) { animation: eq1 0.9s ease-in-out infinite; }
+.eq-bar:nth-child(2) { animation: eq2 0.8s ease-in-out infinite; }
+.eq-bar:nth-child(3) { animation: eq3 1s ease-in-out infinite; }
+
+input, textarea { font-family: inherit; }
+::selection { background: color-mix(in srgb, var(--accent) 60%, transparent); color: #fff; }
+
+/* تركيز واضح لأسهم جهاز التحكم على التلفزيون */
+button:focus-visible, input:focus-visible, [tabindex]:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent-2) 85%, white);
+  outline-offset: 3px;
+  border-radius: 12px;
+}
+[data-tv="true"] .card-hover:focus-visible,
+[data-tv="true"] button:focus-visible { transform: scale(1.04); }
+[data-tv="true"] { scroll-behavior: smooth; }

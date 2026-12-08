@@ -1,0 +1,9 @@
+{
+  "appId": "com.maxtv.app",
+  "appName": "MAX TV",
+  "webDir": "dist",
+  "backgroundColor": "#171307",
+  "server": { "androidScheme": "https", "cleartext": true },
+  "android": { "allowMixedContent": true },
+  "plugins": { "CapacitorHttp": { "enabled": true } }
+}

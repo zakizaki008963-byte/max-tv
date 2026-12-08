@@ -1,0 +1,249 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { App as CapApp } from "@capacitor/app";
+import { Capacitor } from "@capacitor/core";
+import { Bell, Clapperboard, Film, Heart, Home, MonitorPlay, Search, Settings as SettingsIcon, Tv, Trophy, X } from "lucide-react";
+import Splash from "./components/Splash";
+import Profiles from "./components/Profiles";
+import Settings from "./components/Settings";
+import Player, { type PlayTarget } from "./components/Player";
+import { MaxLogo, CatAvatar, ProfileAvatar } from "./components/Logo";
+import { HomeTab, ChannelsTab, MediaTab, SportsTab, MyListTab } from "./components/Tabs";
+import { SubscriptionsPage, BuildGuide } from "./components/Subscriptions";
+import { DEMO_CHANNELS, DEMO_MATCHES, DEMO_MEDIA, store, uid } from "./lib/iptv";
+import type { Profile, Subscription } from "./lib/iptv";
+import { useIsTV, useSpatialNav } from "./hooks/useTV";
+
+type Phase = "splash" | "profiles" | "app";
+type Tab = "home" | "movies" | "series" | "channels" | "sports" | "list";
+type Overlay = null | "subs" | "settings" | "build";
+
+const NAV: { id: Tab; label: string; icon: typeof Home }[] = [
+  { id: "home", label: "الرئيسية", icon: Home },
+  { id: "movies", label: "أفلام", icon: Film },
+  { id: "series", label: "مسلسلات", icon: Clapperboard },
+  { id: "channels", label: "القنوات", icon: Tv },
+  { id: "sports", label: "رياضة", icon: Trophy },
+  { id: "list", label: "قائمتي", icon: Heart },
+];
+
+export default function App() {
+  const [phase, setPhase] = useState<Phase>("splash");
+  const [profiles, setProfiles] = useState<Profile[]>(store.profiles());
+  const [activeId, setActiveId] = useState<string | null>(store.active());
+  const [subs, setSubsState] = useState<Subscription[]>(store.subs());
+  const [favs, setFavs] = useState<string[]>(store.favs());
+  const [theme, setThemeState] = useState(store.theme());
+  const [tab, setTab] = useState<Tab>("home");
+  const [overlay, setOverlay] = useState<Overlay>(null);
+  const [playing, setPlaying] = useState<PlayTarget | null>(null);
+  const [toasts, setToasts] = useState<{ id: string; msg: string }[]>([]);
+  const [bellOpen, setBellOpen] = useState(false);
+
+  const isTV = useIsTV();
+  useSpatialNav(isTV && phase === "app" && !playing);
+
+  // Android back button: close player, then overlay, then go home, then exit
+  const backState = useRef({ playing, overlay, tab });
+  backState.current = { playing, overlay, tab };
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    const handle = CapApp.addListener("backButton", () => {
+      const { playing: pl, overlay: ov, tab: tb } = backState.current;
+      if (pl) setPlaying(null);
+      else if (ov === "build") setOverlay("settings");
+      else if (ov) setOverlay(null);
+      else if (tb !== "home") setTab("home");
+      else CapApp.exitApp();
+    });
+    return () => { handle.then((h) => h.remove()); };
+  }, []);
+
+  useEffect(() => { document.documentElement.dataset.theme = theme; store.setTheme(theme); }, [theme]);
+
+  const toast = useCallback((msg: string) => {
+    const id = uid();
+    setToasts((t) => [...t, { id, msg }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3200);
+  }, []);
+
+  const setSubs = (s: Subscription[]) => { setSubsState(s); store.setSubs(s); };
+  const toggleFav = (id: string) => {
+    setFavs((f) => {
+      const next = f.includes(id) ? f.filter((x) => x !== id) : [...f, id];
+      store.setFavs(next);
+      toast(f.includes(id) ? "أُزيل من قائمتك" : "أُضيف إلى قائمتك");
+      return next;
+    });
+  };
+
+  const channels = useMemo(() => [...subs.filter((s) => s.active).flatMap((s) => s.channels), ...DEMO_CHANNELS], [subs]);
+  const activeProfile = profiles.find((p) => p.id === activeId);
+
+  return (
+    <div className="h-full w-full bg-[#070604] grid place-items-center">
+      {/* إطار هاتف على الشاشات الصغيرة/المتوسطة — وملء الشاشة على التلفزيون */}
+      <div className="relative w-full h-full md:max-w-[420px] md:h-[min(900px,94vh)] md:rounded-[38px] md:border-[6px] md:border-black md:shadow-[0_40px_120px_-30px_rgba(0,0,0,0.9)] md:ring-1 md:ring-white/10 lg:max-w-none lg:h-full lg:rounded-none lg:border-0 lg:shadow-none lg:ring-0 overflow-hidden bg-black">
+
+        {phase === "splash" && <Splash onDone={() => setPhase(activeId ? "app" : "profiles")} />}
+
+        {phase === "profiles" && (
+          <Profiles
+            profiles={profiles}
+            onChange={(p) => { setProfiles(p); store.setProfiles(p); }}
+            onSelect={(p) => { setActiveId(p.id); store.setActive(p.id); setPhase("app"); toast(`أهلًا ${p.name}`); }}
+          />
+        )}
+
+        {phase === "app" && activeProfile && (
+          <div className="app-bg relative h-full flex" data-tv={isTV}>
+            {/* ====== الشريط الجانبي للتلفزيون ====== */}
+            {isTV && (
+              <aside className="w-60 shrink-0 bg-black/55 backdrop-blur border-l border-white/8 flex flex-col p-5">
+                <button onClick={() => { setTab("home"); setOverlay(null); }} className="mb-8 self-start"><MaxLogo size={40} /></button>
+                <nav className="flex flex-col gap-1.5 flex-1">
+                  {NAV.map((n) => {
+                    const Active = tab === n.id && !overlay;
+                    const Icon = n.icon;
+                    return (
+                      <button
+                        key={n.id}
+                        onClick={() => { setTab(n.id); setOverlay(null); }}
+                        className={`flex items-center gap-3 rounded-xl px-4 py-3 font-extrabold text-base transition ${Active ? "btn-gold" : "text-[var(--cream-dim)] hover:bg-white/8 hover:text-white"}`}
+                      >
+                        <Icon size={21} strokeWidth={Active ? 2.5 : 2} /> {n.label}
+                      </button>
+                    );
+                  })}
+                </nav>
+                <div className="flex flex-col gap-2 pt-4 border-t border-white/10">
+                  <button onClick={() => setOverlay("subs")} className={`flex items-center gap-3 rounded-xl px-4 py-3 font-bold transition ${overlay === "subs" ? "btn-gold" : "text-[var(--cream-dim)] hover:bg-white/8 hover:text-white"}`}>
+                    <MonitorPlay size={20} /> الاشتراكات
+                  </button>
+                  <button onClick={() => setOverlay("settings")} className={`flex items-center gap-3 rounded-xl px-4 py-3 font-bold transition ${overlay === "settings" ? "btn-gold" : "text-[var(--cream-dim)] hover:bg-white/8 hover:text-white"}`}>
+                    <SettingsIcon size={20} /> الإعدادات
+                  </button>
+                  <button onClick={() => setPhase("profiles")} className="flex items-center gap-3 rounded-xl px-4 py-2.5 hover:bg-white/8 transition">
+                    <span className="rounded-[26%] overflow-hidden ring-2 ring-white/20">
+                      {activeProfile.id === "demo" ? <CatAvatar size={34} /> : <ProfileAvatar hue={activeProfile.hue} size={34} label={activeProfile.name} />}
+                    </span>
+                    <span className="font-bold text-sm truncate">{activeProfile.name}</span>
+                  </button>
+                </div>
+              </aside>
+            )}
+
+            <div className="flex-1 min-w-0 flex flex-col">
+              {/* top bar */}
+              <header className="flex items-center gap-2 px-4 pt-4 pb-2 shrink-0">
+                <button onClick={() => { setTab("home"); setOverlay(null); }} className="shrink-0 lg:hidden"><MaxLogo size={34} /></button>
+                {isTV && !overlay && (
+                  <h1 className="font-display text-2xl text-[var(--cream)]/90">{NAV.find((n) => n.id === tab)?.label}</h1>
+                )}
+                <div className="flex-1" />
+                {isTV && (
+                  <span className="hidden lg:flex items-center gap-1.5 text-xs font-bold text-[var(--cream-dim)] glass rounded-full px-3 py-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--live)] live-dot" /> وضع التلفزيون · تنقّل بالأسهم
+                  </span>
+                )}
+                <TopBtn onClick={() => { setTab("channels"); setOverlay(null); }} label="بحث"><Search size={19} /></TopBtn>
+                <div className="relative">
+                  <TopBtn onClick={() => setBellOpen((v) => !v)} label="الإشعارات"><Bell size={19} /></TopBtn>
+                  {bellOpen && (
+                    <div className="absolute left-0 top-12 w-64 panel rounded-2xl p-3 z-30 anim-pop shadow-2xl">
+                      <div className="flex items-center justify-between mb-2 px-1">
+                        <span className="font-extrabold text-sm">الإشعارات</span>
+                        <button onClick={() => setBellOpen(false)}><X size={14} className="text-white/60" /></button>
+                      </div>
+                      {[
+                        { t: "مرحبًا بك في MAX TV", d: "أضِف اشتراكك لبدء مشاهدة قنواتك المفضلة." },
+                        { t: "القنوات التجريبية جاهزة", d: `${DEMO_CHANNELS.length} قنوات مباشرة متاحة الآن.` },
+                      ].map((n, i) => (
+                        <button key={i} onClick={() => { setBellOpen(false); setOverlay("subs"); }} className="w-full text-right rounded-xl p-2.5 hover:bg-white/5 transition">
+                          <div className="text-sm font-bold flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full accent-bg" /> {n.t}</div>
+                          <div className="text-xs text-[var(--cream-dim)] mt-0.5">{n.d}</div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <TopBtn onClick={() => setOverlay("settings")} label="الإعدادات"><SettingsIcon size={19} /></TopBtn>
+                <button onClick={() => setPhase("profiles")} className="rounded-[26%] overflow-hidden ring-2 ring-white/20 hover:ring-[var(--accent)] transition shrink-0">
+                  {activeProfile.id === "demo" ? <CatAvatar size={38} /> : <ProfileAvatar hue={activeProfile.hue} size={38} label={activeProfile.name} />}
+                </button>
+              </header>
+
+              {/* content */}
+              <main className="flex-1 scroll-y relative min-h-0">
+                {overlay === "subs" ? (
+                  <SubscriptionsPage subs={subs} setSubs={setSubs} toast={toast} onBack={() => setOverlay(null)} />
+                ) : overlay === "settings" ? (
+                  <Settings
+                    theme={theme}
+                    setTheme={(t) => { setThemeState(t); toast("تم تغيير المظهر"); }}
+                    onBack={() => setOverlay(null)}
+                    onOpenBuild={() => setOverlay("build")}
+                    onSwitchProfile={() => { setOverlay(null); setPhase("profiles"); }}
+                  />
+                ) : (
+                  <>
+                    {tab === "home" && <HomeTab media={DEMO_MEDIA} channels={channels} matches={DEMO_MATCHES} favs={favs} onFav={toggleFav} onPlay={setPlaying} />}
+                    {tab === "movies" && <MediaTab items={DEMO_MEDIA.filter((m) => m.kind === "movie")} favs={favs} onFav={toggleFav} onPlay={setPlaying} />}
+                    {tab === "series" && <MediaTab items={DEMO_MEDIA.filter((m) => m.kind === "series")} favs={favs} onFav={toggleFav} onPlay={setPlaying} />}
+                    {tab === "channels" && <ChannelsTab channels={channels} onPlay={setPlaying} />}
+                    {tab === "sports" && <SportsTab matches={DEMO_MATCHES} channels={channels} onPlay={setPlaying} />}
+                    {tab === "list" && <MyListTab media={DEMO_MEDIA} favs={favs} onFav={toggleFav} onPlay={setPlaying} />}
+                  </>
+                )}
+              </main>
+
+              {/* bottom nav — للهاتف فقط */}
+              {!overlay && (
+                <nav className="lg:hidden shrink-0 bg-black/85 backdrop-blur border-t border-white/5 flex">
+                  {NAV.map((n) => {
+                    const Active = tab === n.id;
+                    const Icon = n.icon;
+                    return (
+                      <button key={n.id} onClick={() => setTab(n.id)} className="flex-1 py-2.5 flex flex-col items-center gap-1 transition group">
+                        <span className={`rounded-full px-4 py-1 transition ${Active ? "accent-bg" : "group-hover:bg-white/10"}`}>
+                          <Icon size={19} strokeWidth={Active ? 2.4 : 2} />
+                        </span>
+                        <span className={`text-[11px] font-bold ${Active ? "text-[var(--accent)]" : "text-[var(--cream-dim)]"}`}>{n.label}</span>
+                      </button>
+                    );
+                  })}
+                </nav>
+              )}
+
+              {!overlay && tab === "home" && subs.length === 0 && (
+                <button onClick={() => setOverlay("subs")} className="absolute bottom-20 left-4 lg:bottom-8 btn-gold rounded-full px-4 py-3 font-extrabold text-sm shadow-2xl flex items-center gap-2 anim-rise d5 hover:scale-105 transition">
+                  <Tv size={16} /> أضِف اشتراكك
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* overlays */}
+        {overlay === "build" && <BuildGuide onClose={() => setOverlay("settings")} />}
+        {playing && <Player target={playing} onClose={() => setPlaying(null)} />}
+
+        {/* toasts */}
+        <div className="absolute top-4 inset-x-0 z-[60] flex flex-col items-center gap-2 pointer-events-none px-6">
+          {toasts.map((t) => (
+            <div key={t.id} className="toast-in panel rounded-full px-5 py-2.5 text-sm font-bold shadow-2xl border-[var(--accent)]/40 flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full accent-bg" /> {t.msg}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function TopBtn({ children, onClick, label }: { children: ReactNode; onClick: () => void; label: string }) {
+  return (
+    <button onClick={onClick} aria-label={label} className="w-10 h-10 rounded-full bg-white/8 hover:bg-white/15 grid place-items-center text-white/85 transition shrink-0">
+      {children}
+    </button>
+  );
+}
