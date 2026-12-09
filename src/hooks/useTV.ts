@@ -6,6 +6,7 @@ const mq =
     ? window.matchMedia("(min-width: 1100px) and (orientation: landscape), (pointer: none) and (min-width: 900px)")
     : null;
 
+// أندرويد TV يُبلغ غالبًا عن عرض CSS صغير (960px) بسبب كثافة الشاشة، فلا نعتمد على العرض وحده
 function looksLikeTVDevice() {
   if (typeof navigator === "undefined") return false;
   const ua = navigator.userAgent;

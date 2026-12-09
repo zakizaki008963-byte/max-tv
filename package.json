@@ -9,17 +9,20 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@capacitor/app": "^8.0.0",
+    "@capacitor/core": "^8.0.0",
     "clsx": "2.1.1",
     "hls.js": "^1.7.4",
     "jszip": "^3.10.2",
     "lucide-react": "^1.89.0",
     "react": "19.2.6",
     "react-dom": "19.2.6",
-    "tailwind-merge": "3.4.0",
-    "@capacitor/app": "^8.0.0",
-    "@capacitor/core": "^8.0.0"
+    "tailwind-merge": "3.4.0"
   },
   "devDependencies": {
+    "@capacitor/android": "^8.0.0",
+    "@capacitor/assets": "^3.0.5",
+    "@capacitor/cli": "^8.0.0",
     "@tailwindcss/vite": "4.1.17",
     "@types/node": "22.19.17",
     "@types/react": "19.2.7",
@@ -28,9 +31,7 @@
     "tailwindcss": "4.1.17",
     "typescript": "5.9.3",
     "vite": "7.3.7",
-    "vite-plugin-singlefile": "2.3.0",
-    "@capacitor/android": "^8.0.0",
-    "@capacitor/cli": "^8.0.0"
+    "vite-plugin-singlefile": "2.3.0"
   },
   "engines": {
     "node": ">=22"

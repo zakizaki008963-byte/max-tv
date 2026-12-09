@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import Hls from "hls.js";
-import { Capacitor } from "@capacitor/core";
+import { hasNativePlayer, playNative } from "../lib/nativePlayer";
 import { ArrowRight, Maximize, Pause, Play, Volume2, VolumeX, WifiOff } from "lucide-react";
 
 export interface PlayTarget {
@@ -8,6 +8,8 @@ export interface PlayTarget {
   title: string;
   subtitle?: string;
   live?: boolean;
+  playlist?: { url: string; name: string }[];
+  index?: number;
 }
 
 export default function Player({ target, onClose }: { target: PlayTarget; onClose: () => void }) {
@@ -21,7 +23,23 @@ export default function Player({ target, onClose }: { target: PlayTarget; onClos
 
   const isHls = /\.m3u8($|\?)/i.test(target.url);
 
+  const native = hasNativePlayer();
+  const launched = useRef(false);
+
+  // Inside the Android app: hand playback to the native ExoPlayer screen (HLS / TS / http, no CORS).
   useEffect(() => {
+    if (!native || launched.current) return;
+    launched.current = true;
+    const items = target.playlist?.length ? target.playlist : [{ url: target.url, name: target.title }];
+    playNative(items, target.index ?? 0)
+      .then(() => onClose())
+      .catch(() => { setLoading(false); setError("تعذّر فتح المشغّل الأصلي."); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Browser fallback (demo / preview): hls.js first, then the browser's own HLS support.
+  useEffect(() => {
+    if (native) return;
     const video = videoRef.current;
     if (!video) return;
     setError(""); setLoading(true);
@@ -29,49 +47,28 @@ export default function Player({ target, onClose }: { target: PlayTarget; onClos
 
     const onPlaying = () => { setLoading(false); setPlaying(true); };
     const onWaiting = () => setLoading(true);
-    let tryingNative = false;
-    const onErr = () => {
-      if (tryingNative) return;
-      setLoading(false);
-      setError("تعذّر تشغيل هذا البث. تحقّق من اتصالك أو من صلاحية الرابط.");
-    };
+    const fail = (msg: string) => { setLoading(false); setError(msg); };
+    const onErr = () => fail("تعذّر تشغيل هذا البث. تحقّق من اتصالك أو من صلاحية الرابط.");
     video.addEventListener("playing", onPlaying);
     video.addEventListener("waiting", onWaiting);
     video.addEventListener("error", onErr);
 
-    const startHlsJs = () => {
+    const nativeHlsOk = !!video.canPlayType("application/vnd.apple.mpegurl");
+    if (isHls && Hls.isSupported()) {
       hls = new Hls({ enableWorker: true, lowLatencyMode: true });
       hls.loadSource(target.url);
       hls.attachMedia(video);
       hls.on(Hls.Events.MANIFEST_PARSED, () => video.play().catch(() => {}));
       hls.on(Hls.Events.ERROR, (_e, data) => {
-        if (data.fatal) {
-          setLoading(false);
-          setError(data.type === Hls.ErrorTypes.NETWORK_ERROR ? "خطأ في الشبكة — قد يمنع الخادم الاتصال (CORS) أو أن البث غير متاح." : "خطأ في فك ترميز البث.");
+        if (!data.fatal) return;
+        if (nativeHlsOk) {
+          hls?.destroy(); hls = null;
+          video.src = target.url;
+          video.play().catch(() => {});
+        } else {
+          fail(data.type === Hls.ErrorTypes.NETWORK_ERROR ? "خطأ في الشبكة — البث غير متاح أو يمنع المتصفح الاتصال (CORS)." : "خطأ في فك ترميز البث.");
         }
       });
-    };
-
-    // inside the native app: Android player fetches without CORS, so try it first, then fall back to hls.js
-    const native = Capacitor.isNativePlatform();
-    if (isHls && native) {
-      let fellBack = false;
-      tryingNative = true;
-      const fallback = () => {
-        if (fellBack) return;
-        fellBack = true;
-        tryingNative = false;
-        video.removeEventListener("error", fallback);
-        if (!Hls.isSupported()) { onErr(); return; }
-        video.removeAttribute("src");
-        video.load();
-        startHlsJs();
-      };
-      video.addEventListener("error", fallback);
-      video.src = target.url;
-      video.play().catch(() => {});
-    } else if (isHls && Hls.isSupported()) {
-      startHlsJs();
     } else {
       video.src = target.url;
       video.play().catch(() => {});
@@ -81,13 +78,12 @@ export default function Player({ target, onClose }: { target: PlayTarget; onClos
       video.removeEventListener("playing", onPlaying);
       video.removeEventListener("waiting", onWaiting);
       video.removeEventListener("error", onErr);
-      tryingNative = false;
       hls?.destroy();
       video.pause();
       video.removeAttribute("src");
       video.load();
     };
-  }, [target.url, isHls]);
+  }, [target.url, isHls, native]);
 
   const poke = () => {
     setShowUi(true);

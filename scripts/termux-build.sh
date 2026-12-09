@@ -47,10 +47,10 @@ gh run watch "$RUN_ID" --exit-status --interval 10 || err "فشل البناء �
 
 say "تنزيل ملف APK إلى مجلد التنزيلات..."
 gh run download "$RUN_ID" -D ~/storage/downloads/ 2>/dev/null \
-  || gh run download "$RUN_ID" -n "MAX-TV-v1.0.0.apk" -D ~/storage/downloads/
+  || gh run download "$RUN_ID" -n "MAX-TV-apk" -D ~/storage/downloads/
 gh auth logout -h github.com >/dev/null 2>&1
 
 echo
-echo -e "${G}✔ تم بنجاح!${N} الملف: ${C}~/storage/downloads/app-debug.apk${N}"
+echo -e "${G}✔ تم بنجاح!${N} الملف: ${C}~/storage/downloads/MAX-TV.apk${N}"
 echo -e "افتح مدير الملفات ← التنزيلات ← اضغط على الملف ← فعّل «مصادر غير معروفة» للتثبيت."
 echo -e "يعمل على الهاتف (شريط سفلي) والتلفاز (شريط جانبي + ريموت)."

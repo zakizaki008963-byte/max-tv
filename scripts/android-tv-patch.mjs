@@ -21,14 +21,13 @@ if (!xml.includes("android.software.leanback")) {
   xml = xml.replace("<application", `${features}\n    <application`);
 }
 
-// 1b) allow http streams
+// 1b) السماح بروابط http (أغلب خوادم IPTV لا تدعم https)
 if (!xml.includes("usesCleartextTraffic")) {
   xml = xml.replace("<application", '<application\n        android:usesCleartextTraffic="true"');
 }
 
 // 2) Banner في وسم التطبيق
 if (!xml.includes("android:banner")) {
-  xml = xml.replace(/<application([^>]*)android:icon/, '<application$1android:icon');
   xml = xml.replace(
     /android:label="([^"]*)"/,
     'android:label="$1"\n        android:banner="@drawable/tv_banner"'

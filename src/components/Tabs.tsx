@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
-import { CalendarDays, Check, Clapperboard, Film, Heart, Info, MapPin, Play, Plus, Search, Star, Trophy, Tv } from "lucide-react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { CalendarDays, Check, Clapperboard, Clock, Film, Heart, LayoutGrid, Info, MapPin, Play, Plus, Search, Star, Trophy, Tv } from "lucide-react";
 import type { Channel, Match, MediaItem } from "../lib/iptv";
 import type { PlayTarget } from "./Player";
+import { useIsTV } from "../hooks/useTV";
 
 // ---------- shared bits ----------
 export function Poster({ item, className = "" }: { item: MediaItem; className?: string }) {
@@ -168,57 +169,153 @@ function TeamBadge({ name, hue }: { name: string; hue: number }) {
 }
 
 // ---------- CHANNELS ----------
-export function ChannelsTab({ channels, onPlay }: { channels: Channel[]; onPlay: (t: PlayTarget) => void }) {
+function ChannelLogo({ c }: { c: Channel }) {
+  const [bad, setBad] = useState(false);
+  if (c.logo && !bad) {
+    return <img src={c.logo} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBad(true)} className="w-11 h-11 rounded-lg object-contain bg-white/90 p-0.5 shrink-0" />;
+  }
+  return <span className="w-11 h-11 rounded-lg shrink-0 grid place-items-center font-display text-xl accent-bg">{(c.name.match(/[A-Za-z0-9\u0600-\u06FF]/)?.[0] ?? "•").toUpperCase()}</span>;
+}
+
+export function ChannelsTab({
+  channels, favs, onFav, recents, onWatch, onPlay,
+}: {
+  channels: Channel[]; favs: string[]; onFav: (id: string) => void;
+  recents: string[]; onWatch: (id: string) => void; onPlay: (t: PlayTarget) => void;
+}) {
+  const tv = useIsTV();
   const [q, setQ] = useState("");
-  const [group, setGroup] = useState("الكل");
-  const groups = useMemo(() => ["الكل", ...Array.from(new Set(channels.map((c) => c.group)))], [channels]);
-  const list = channels.filter((c) => (group === "الكل" || c.group === group) && c.name.toLowerCase().includes(q.toLowerCase()));
+  const dq = useDeferredValue(q);
+  const [group, setGroup] = useState("__all");
+  const [source, setSource] = useState("__all");
+  const [limit, setLimit] = useState(80);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const sources = useMemo(() => Array.from(new Set(channels.map((c) => c.subName ?? "").filter(Boolean))), [channels]);
+  const pool = useMemo(() => (source === "__all" ? channels : channels.filter((c) => c.subName === source)), [channels, source]);
+  const groups = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const c of pool) m.set(c.group, (m.get(c.group) ?? 0) + 1);
+    return Array.from(m.entries());
+  }, [pool]);
+  const favSet = useMemo(() => new Set(favs), [favs]);
+
+  const list = useMemo(() => {
+    let base: Channel[];
+    if (group === "__all") base = pool;
+    else if (group === "__fav") base = pool.filter((c) => favSet.has(c.id));
+    else if (group === "__recent") {
+      const m = new Map(pool.map((c) => [c.id, c] as const));
+      base = recents.map((id) => m.get(id)).filter((c): c is Channel => !!c);
+    } else base = pool.filter((c) => c.group === group);
+    const s = dq.trim().toLowerCase();
+    return s ? base.filter((c) => c.name.toLowerCase().includes(s)) : base;
+  }, [pool, group, dq, favSet, recents]);
+
+  useEffect(() => { setLimit(80); listRef.current?.scrollTo({ top: 0 }); }, [group, source, dq]);
+
+  const play = (i: number) => {
+    const c = list[i];
+    onWatch(c.id);
+    const from = Math.max(0, i - 150);
+    const to = Math.min(list.length, i + 150);
+    onPlay({
+      url: c.url, title: c.name, subtitle: c.group, live: true,
+      playlist: list.slice(from, to).map((x) => ({ url: x.url, name: x.name })),
+      index: i - from,
+    });
+  };
+
+  const catBtn = (id: string, label: string, count: number, icon?: ReactNode) => (
+    <button
+      key={id}
+      onClick={() => setGroup(id)}
+      className={tv
+        ? `w-full flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-right font-bold transition ${group === id ? "btn-gold" : "glass text-white/85 hover:bg-white/15"}`
+        : `shrink-0 flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-bold transition ${group === id ? "btn-gold" : "glass text-white/80 hover:bg-white/15"}`}
+    >
+      {icon}
+      <span className={tv ? "flex-1 truncate" : ""}>{label}</span>
+      <span className="text-[11px] opacity-70">{count}</span>
+    </button>
+  );
+
+  const cats = (
+    <>
+      {catBtn("__all", "كل القنوات", pool.length, <LayoutGrid size={15} />)}
+      {catBtn("__fav", "المفضلة", pool.filter((c) => favSet.has(c.id)).length, <Heart size={15} />)}
+      {catBtn("__recent", "الأخيرة", recents.length, <Clock size={15} />)}
+      {tv && <div className="text-xs font-extrabold text-[var(--cream-dim)] px-1 pt-3 pb-1">الأقسام</div>}
+      {groups.map(([g, n]) => catBtn(g, g, n))}
+    </>
+  );
 
   return (
-    <div className="px-5 pb-6">
-      <div className="relative mb-4 anim-rise">
-        <Search size={18} className="absolute right-4 top-1/2 -translate-y-1/2 text-[var(--cream-dim)]" />
-        <input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="ابحث باسم القناة أو رقمها..."
-          className="w-full glass rounded-full py-3.5 pr-11 pl-4 text-white placeholder:text-[var(--cream-dim)]/70 outline-none focus:border-[var(--accent)]"
-        />
-      </div>
+    <div className={`h-full min-h-0 px-5 pb-4 flex gap-4 ${tv ? "flex-row" : "flex-col"}`}>
+      {tv && <aside className="w-64 shrink-0 overflow-y-auto scroll-y flex flex-col gap-1.5 pb-2">{cats}</aside>}
 
-      <div className="flex gap-2 scroll-x pb-3 mb-4">
-        {groups.map((g) => (
-          <button key={g} onClick={() => setGroup(g)} className={`shrink-0 rounded-full px-4 py-2 text-sm font-bold transition ${group === g ? "btn-gold" : "glass text-white/80 hover:bg-white/15"}`}>
-            {g}
-          </button>
-        ))}
-      </div>
-
-      {list.length === 0 ? (
-        <div className="text-center py-16 text-[var(--cream-dim)]">
-          <Tv size={44} className="mx-auto mb-3 opacity-40" />
-          <p className="font-bold">لا توجد قنوات مطابقة</p>
-          <p className="text-sm mt-1">أضِف اشتراك M3U أو Xtream من صفحة الاشتراكات.</p>
+      <section className="flex-1 min-w-0 min-h-0 flex flex-col">
+        <div className="relative mb-3 shrink-0">
+          <Search size={18} className="absolute right-4 top-1/2 -translate-y-1/2 text-[var(--cream-dim)]" />
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="ابحث باسم القناة..."
+            className="w-full glass rounded-full py-3 pr-11 pl-4 text-white placeholder:text-[var(--cream-dim)]/70 outline-none focus:border-[var(--accent)]"
+          />
         </div>
-      ) : (
-        <div className="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-3 lg:gap-5">
-          {list.map((c, i) => (
-            <button key={c.id} onClick={() => onPlay({ url: c.url, title: c.name, subtitle: `${c.group} · ${c.subName ?? ""}`, live: true })} className="w-full panel rounded-2xl overflow-hidden card-hover anim-rise text-right" style={{ animationDelay: `${Math.min(i * 0.04, 0.4)}s` }}>
-              <div className="relative h-44 grid place-items-center" style={{ background: "linear-gradient(160deg,#201b11,#0b0906 70%)" }}>
-                <span className="absolute top-3 right-4 font-display text-2xl text-white/80">{i + 1}</span>
-                <span className="absolute top-3 left-4 bg-[var(--live)] text-white text-xs font-extrabold px-3 py-1 rounded-full flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 bg-white rounded-full live-dot" /> مباشر
-                </span>
-                <div className="flex flex-col items-center gap-2">
-                  <LiveTriangle size={72} />
-                  <div className="font-display text-3xl tracking-wide">{c.name}</div>
-                  <div className="accent-text text-xs font-extrabold tracking-[0.25em]">{(c.subName ?? "MAX TV").toUpperCase()}</div>
-                </div>
+
+        {sources.length > 1 && (
+          <div className="flex gap-2 scroll-x pb-2 shrink-0">
+            {["__all", ...sources].map((s) => (
+              <button key={s} onClick={() => { setSource(s); setGroup("__all"); }} className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-extrabold transition ${source === s ? "accent-bg" : "glass text-white/70 hover:bg-white/15"}`}>
+                {s === "__all" ? "كل الحسابات" : s}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {!tv && <div className="flex gap-2 scroll-x pb-3 shrink-0">{cats}</div>}
+
+        {list.length === 0 ? (
+          <div className="text-center py-16 text-[var(--cream-dim)]">
+            <Tv size={44} className="mx-auto mb-3 opacity-40" />
+            <p className="font-bold">{group === "__fav" ? "لا توجد قنوات مفضلة بعد" : group === "__recent" ? "لم تشاهد أي قناة بعد" : "لا توجد قنوات مطابقة"}</p>
+            <p className="text-sm mt-1">أضِف حساب Xtream أو رابط M3U من صفحة الاشتراكات.</p>
+          </div>
+        ) : (
+          <div
+            ref={listRef}
+            className="flex-1 min-h-0 overflow-y-auto scroll-y space-y-2 pb-4"
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              if (el.scrollHeight - el.scrollTop - el.clientHeight < 600) setLimit((l) => (l < list.length ? l + 80 : l));
+            }}
+          >
+            {list.slice(0, limit).map((c, i) => (
+              <div key={c.id} className="flex items-center gap-2">
+                <button onClick={() => play(i)} className="flex-1 min-w-0 panel rounded-xl flex items-center gap-3 px-3 py-2.5 text-right card-hover">
+                  <span className="w-10 text-center font-display text-lg text-white/60 shrink-0">{c.num ?? i + 1}</span>
+                  <ChannelLogo c={c} />
+                  <span className="flex-1 min-w-0">
+                    <span className="block font-bold truncate">{c.name}</span>
+                    <span className="block text-xs text-[var(--cream-dim)] truncate">{c.group}</span>
+                  </span>
+                  <span className="shrink-0 bg-[var(--live)] text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full">مباشر</span>
+                </button>
+                <button onClick={() => onFav(c.id)} aria-label="المفضلة" className={`shrink-0 rounded-full p-2.5 transition ${favSet.has(c.id) ? "accent-bg" : "glass text-white/70 hover:text-white"}`}>
+                  <Heart size={18} fill={favSet.has(c.id) ? "currentColor" : "none"} />
+                </button>
               </div>
-            </button>
-          ))}
-        </div>
-      )}
+            ))}
+            {limit < list.length && (
+              <button onClick={() => setLimit((l) => l + 120)} className="w-full glass rounded-xl py-3 font-bold text-sm">
+                عرض المزيد ({list.length - limit})
+              </button>
+            )}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

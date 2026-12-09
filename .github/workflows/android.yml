@@ -29,8 +29,15 @@ jobs:
         run: |
           npx cap add android
           npx cap sync android
+      - name: App icon + splash (non-fatal)
+        continue-on-error: true
+        run: |
+          node scripts/make-logo.mjs
+          npx capacitor-assets generate --android --iconBackgroundColor '#171307' --iconBackgroundColorDark '#171307' --splashBackgroundColor '#171307' --splashBackgroundColorDark '#171307'
       - name: Patch Android TV
         run: node scripts/android-tv-patch.mjs
+      - name: Install native ExoPlayer
+        run: node scripts/android-native-patch.mjs
       - name: Build debug APK
         run: cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
       - name: Rename APK

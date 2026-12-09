@@ -9,8 +9,9 @@ import Player, { type PlayTarget } from "./components/Player";
 import { MaxLogo, CatAvatar, ProfileAvatar } from "./components/Logo";
 import { HomeTab, ChannelsTab, MediaTab, SportsTab, MyListTab } from "./components/Tabs";
 import { SubscriptionsPage, BuildGuide } from "./components/Subscriptions";
-import { DEMO_CHANNELS, DEMO_MATCHES, DEMO_MEDIA, store, uid } from "./lib/iptv";
-import type { Profile, Subscription } from "./lib/iptv";
+import { DEMO_CHANNELS, DEMO_MATCHES, DEMO_MEDIA, load, save, store, uid } from "./lib/iptv";
+import type { Channel, Profile, Subscription } from "./lib/iptv";
+import { deleteChannels, loadChannels, saveChannels } from "./lib/db";
 import { useIsTV, useSpatialNav } from "./hooks/useTV";
 
 type Phase = "splash" | "profiles" | "app";
@@ -42,7 +43,7 @@ export default function App() {
   const isTV = useIsTV();
   useSpatialNav(isTV && phase === "app" && !playing);
 
-  // Android back button: close player, then overlay, then go home, then exit
+  // زر الرجوع في أندرويد (هاتف + ريموت التلفاز): يغلق المشغّل ثم النافذة ثم يعود للرئيسية ثم يخرج
   const backState = useRef({ playing, overlay, tab });
   backState.current = { playing, overlay, tab };
   useEffect(() => {
@@ -66,7 +67,51 @@ export default function App() {
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3200);
   }, []);
 
-  const setSubs = (s: Subscription[]) => { setSubsState(s); store.setSubs(s); };
+  // Channels live in IndexedDB (lists can be huge); subscription metadata stays in localStorage.
+  const persisted = useRef(new Map<string, Channel[]>());
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const loaded = await Promise.all(
+        store.subs().map(async (s) => {
+          if (s.channels && s.channels.length) {            // legacy format: migrate
+            persisted.current.set(s.id, s.channels);
+            saveChannels(s.id, s.channels).catch(() => {});
+            return s;
+          }
+          const ch = (await loadChannels(s.id).catch(() => undefined)) ?? [];
+          persisted.current.set(s.id, ch);
+          return { ...s, channels: ch };
+        }),
+      );
+      if (!alive) return;
+      setSubsState(loaded);
+      store.setSubs(loaded.map((x) => ({ ...x, channels: [] })));
+    })();
+    return () => { alive = false; };
+  }, []);
+
+  const setSubs = (s: Subscription[]) => {
+    setSubsState(s);
+    store.setSubs(s.map((x) => ({ ...x, channels: [] })));
+    const prev = persisted.current;
+    for (const x of s) {
+      if (prev.get(x.id) !== x.channels) {
+        prev.set(x.id, x.channels);
+        saveChannels(x.id, x.channels).catch(() => toast("تعذّر حفظ القنوات على الجهاز"));
+      }
+    }
+    for (const id of Array.from(prev.keys())) {
+      if (!s.some((x) => x.id === id)) { prev.delete(id); deleteChannels(id).catch(() => {}); }
+    }
+  };
+
+  const [recents, setRecents] = useState<string[]>(() => load<string[]>("maxtv.recents", []));
+  const markRecent = (id: string) => setRecents((r) => {
+    const next = [id, ...r.filter((x) => x !== id)].slice(0, 40);
+    save("maxtv.recents", next);
+    return next;
+  });
   const toggleFav = (id: string) => {
     setFavs((f) => {
       const next = f.includes(id) ? f.filter((x) => x !== id) : [...f, id];
@@ -76,7 +121,10 @@ export default function App() {
     });
   };
 
-  const channels = useMemo(() => [...subs.filter((s) => s.active).flatMap((s) => s.channels), ...DEMO_CHANNELS], [subs]);
+  const channels = useMemo(() => {
+    const real = subs.filter((s) => s.active).flatMap((s) => s.channels);
+    return real.length ? real : DEMO_CHANNELS;
+  }, [subs]);
   const activeProfile = profiles.find((p) => p.id === activeId);
 
   return (
@@ -189,7 +237,7 @@ export default function App() {
                     {tab === "home" && <HomeTab media={DEMO_MEDIA} channels={channels} matches={DEMO_MATCHES} favs={favs} onFav={toggleFav} onPlay={setPlaying} />}
                     {tab === "movies" && <MediaTab items={DEMO_MEDIA.filter((m) => m.kind === "movie")} favs={favs} onFav={toggleFav} onPlay={setPlaying} />}
                     {tab === "series" && <MediaTab items={DEMO_MEDIA.filter((m) => m.kind === "series")} favs={favs} onFav={toggleFav} onPlay={setPlaying} />}
-                    {tab === "channels" && <ChannelsTab channels={channels} onPlay={setPlaying} />}
+                    {tab === "channels" && <ChannelsTab channels={channels} favs={favs} onFav={toggleFav} recents={recents} onWatch={markRecent} onPlay={setPlaying} />}
                     {tab === "sports" && <SportsTab matches={DEMO_MATCHES} channels={channels} onPlay={setPlaying} />}
                     {tab === "list" && <MyListTab media={DEMO_MEDIA} favs={favs} onFav={toggleFav} onPlay={setPlaying} />}
                   </>

@@ -1,8 +1,8 @@
 import { useState } from "react";
 import JSZip from "jszip";
 import { ArrowRight, Check, Copy, Crown, Download, FileArchive, GitBranch, KeyRound, Link2, Loader2, Pencil, Plus, RefreshCw, Server, Trash2, X } from "lucide-react";
-import type { Subscription } from "../lib/iptv";
-import { DEMO_CHANNELS, parseM3U, uid, xtreamPlaylistUrl } from "../lib/iptv";
+import type { Channel, Subscription } from "../lib/iptv";
+import { DEMO_CHANNELS, XtreamError, fetchXtreamChannels, httpGet, normalizeXtream, parseM3U, uid, xtreamPlaylistUrl } from "../lib/iptv";
 
 // ================= ADD / EDIT MODAL =================
 export function SubModal({
@@ -29,27 +29,35 @@ export function SubModal({
       });
       return;
     }
-    if (type === "xtream" && (!server.trim() || !user.trim() || !pass.trim())) return setErr("أكمل جميع الحقول الثلاثة.");
-    if (type === "m3u" && !url.trim()) return setErr("أدخل رابط قائمة M3U.");
+    let t = type, s = server, u = user, p = pass;
+    if (t === "m3u" && /[?&]username=/.test(url) && /[?&]password=/.test(url)) {
+      const n = normalizeXtream(url, "", ""); t = "xtream"; s = n.server; u = n.user; p = n.pass;
+    } else if (t === "xtream") {
+      const n = normalizeXtream(server, user, pass); s = n.server; u = n.user; p = n.pass;
+    }
+    if (t === "xtream" && (!u || !p || !/^https?:\/\/[^/]+/.test(s))) return setErr("أكمل الحقول الثلاثة، أو الصق رابط get.php كاملًا في خانة الخادم.");
+    if (t === "m3u" && !url.trim()) return setErr("أدخل رابط قائمة M3U.");
     setBusy(true);
-    const target = type === "xtream" ? xtreamPlaylistUrl(server, user, pass) : url.trim();
     try {
-      const ctrl = new AbortController();
-      const t = setTimeout(() => ctrl.abort(), 15000);
-      const res = await fetch(target, { signal: ctrl.signal });
-      clearTimeout(t);
-      if (!res.ok) throw new Error("bad status");
-      const text = await res.text();
-      const channels = parseM3U(text, type === "xtream" ? user : "M3U");
-      if (!channels.length) throw new Error("empty");
+      let channels: Channel[];
+      let name: string;
+      if (t === "xtream") {
+        let host = s;
+        try { host = new URL(s).hostname; } catch { /* keep raw */ }
+        name = `${u}@${host}`;
+        channels = await fetchXtreamChannels(s, u, p, name);
+      } else {
+        try { name = new URL(url.trim()).hostname; } catch { name = "M3U"; }
+        channels = parseM3U(await httpGet(url.trim()), name);
+        if (!channels.length) throw new XtreamError("القائمة فارغة أو الرابط لا يُرجع ملف M3U صالحًا.");
+      }
       onSave({
-        id: initial?.id ?? uid(),
-        name: type === "xtream" ? user : new URL(url).hostname,
-        type, server, username: user, password: pass, url: target,
-        channels, addedAt: Date.now(), active: true,
+        id: initial?.id ?? uid(), name, type: t, server: s, username: u, password: p,
+        url: t === "m3u" ? url.trim() : xtreamPlaylistUrl(s, u, p),
+        channels, addedAt: Date.now(), active: initial?.active ?? true,
       });
-    } catch {
-      setErr("تعذّر جلب القائمة — غالبًا يمنع المتصفح الاتصال المباشر بالخادم (CORS). عند بناء التطبيق كـ APK على GitHub سيعمل الاتصال بشكل طبيعي. يمكنك الآن تجربة القائمة التجريبية.");
+    } catch (e) {
+      setErr(e instanceof XtreamError ? e.message : "تعذّر الاتصال بالخادم. تحقّق من الرابط والمنفذ ومن الإنترنت ثم أعد المحاولة.");
       setBusy(false);
     }
   };
@@ -76,7 +84,7 @@ export function SubModal({
 
         {type === "xtream" ? (
           <>
-            <Field label="رابط الخادم (مع المنفذ)" value={server} onChange={setServer} placeholder="http://example.com:8080" ltr />
+            <Field label="رابط الخادم (مع المنفذ) أو رابط get.php كاملًا" value={server} onChange={setServer} placeholder="http://example.com:8080" ltr />
             <Field label="اسم المستخدم" value={user} onChange={setUser} ltr />
             <Field label="كلمة المرور" value={pass} onChange={setPass} type="password" ltr />
           </>
@@ -137,13 +145,14 @@ export function SubscriptionsPage({
     if (!s.url || s.url.startsWith("demo://")) { toast("القائمة التجريبية محدّثة دائمًا"); return; }
     setRefreshing(s.id);
     try {
-      const res = await fetch(s.url);
-      const channels = parseM3U(await res.text(), s.name);
-      if (!channels.length) throw new Error();
+      const channels = s.type === "xtream" && s.server && s.username && s.password
+        ? await fetchXtreamChannels(s.server, s.username, s.password, s.name)
+        : parseM3U(await httpGet(s.url), s.name);
+      if (!channels.length) throw new Error("empty");
       setSubs(subs.map((x) => (x.id === s.id ? { ...x, channels } : x)));
       toast(`تم تحديث ${s.name} — ${channels.length} قناة`);
-    } catch {
-      toast("تعذّر التحديث (CORS) — سيتوفر في نسخة APK");
+    } catch (e) {
+      toast(e instanceof XtreamError ? e.message : "تعذّر تحديث القائمة — تحقّق من الاتصال.");
     }
     setRefreshing(null);
   };

@@ -1,4 +1,5 @@
 // ---------------- MAX TV · core domain ----------------
+import { Capacitor, CapacitorHttp } from "@capacitor/core";
 
 export interface Channel {
   id: string;
@@ -7,6 +8,7 @@ export interface Channel {
   group: string;
   url: string;
   subName?: string;
+  num?: number;
 }
 
 export interface Profile {
@@ -54,6 +56,12 @@ export interface Match {
   hueB: number;
 }
 
+export function hash(str: string) {
+  let h = 5381;
+  for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
 // ---------------- M3U parser ----------------
@@ -69,7 +77,7 @@ export function parseM3U(text: string, subName = ""): Channel[] {
       group = /group-title="([^"]*)"/i.exec(line)?.[1] ?? "عام";
       name = line.split(",").slice(1).join(",").trim() || "قناة بدون اسم";
     } else if (!line.startsWith("#")) {
-      out.push({ id: uid(), name: name || "قناة", logo, group: group || "عام", url: line, subName });
+      out.push({ id: "m" + hash(subName + "|" + line), num: out.length + 1, name: name || "قناة", logo, group: group || "عام", url: line, subName });
       name = ""; logo = ""; group = "";
     }
   }
@@ -80,6 +88,93 @@ export function parseM3U(text: string, subName = ""): Channel[] {
 export function xtreamPlaylistUrl(server: string, user: string, pass: string) {
   const base = server.trim().replace(/\/+$/, "");
   return `${base}/get.php?username=${encodeURIComponent(user)}&password=${encodeURIComponent(pass)}&type=m3u_plus&output=m3u`;
+}
+
+export class XtreamError extends Error {}
+
+/** HTTP GET that bypasses CORS inside the Android app (native), plain fetch in a browser. */
+export async function httpGet(url: string, timeoutMs = 90000): Promise<string> {
+  if (Capacitor.isNativePlatform()) {
+    const r = await CapacitorHttp.get({
+      url,
+      responseType: "text",
+      connectTimeout: 20000,
+      readTimeout: timeoutMs,
+      headers: { "User-Agent": "VLC/3.0.20 LibVLC/3.0.20", Accept: "*/*" },
+    });
+    if (r.status < 200 || r.status >= 300) throw new Error("HTTP " + r.status);
+    return typeof r.data === "string" ? r.data : JSON.stringify(r.data);
+  }
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { signal: ctrl.signal });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    return await res.text();
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+/** Accepts host:port, full URLs, or a pasted get.php / player_api.php link with username & password. */
+export function normalizeXtream(server: string, user: string, pass: string) {
+  let s = server.trim();
+  const m = /^(https?:\/\/[^/?#]+)([^?#]*)\?(.*)$/i.exec(s);
+  if (m) {
+    const q = new URLSearchParams(m[3]);
+    if (q.get("username")) {
+      user = q.get("username") ?? user;
+      pass = q.get("password") ?? pass;
+    }
+    s = m[1] + m[2];
+  }
+  if (!/^https?:\/\//i.test(s)) s = "http://" + s;
+  s = s.replace(/\/+$/, "").replace(/\/(get\.php|player_api\.php|panel_api\.php|c)$/i, "").replace(/\/+$/, "");
+  return { server: s, user: user.trim(), pass: pass.trim() };
+}
+
+/** Loads live channels from an Xtream Codes account (official player_api), with m3u fallback. */
+export async function fetchXtreamChannels(server: string, user: string, pass: string, subName: string): Promise<Channel[]> {
+  const base = `${server}/player_api.php?username=${encodeURIComponent(user)}&password=${encodeURIComponent(pass)}`;
+  const getJson = async (extra = "") => JSON.parse(await httpGet(base + extra));
+
+  let info: any = null;
+  try { info = await getJson(); } catch { info = null; }
+
+  if (info && info.user_info) {
+    const ui = info.user_info;
+    if (ui.auth === 0 || ui.auth === "0") throw new XtreamError("اسم المستخدم أو كلمة المرور غير صحيحة.");
+    if (ui.status && String(ui.status).toLowerCase() !== "active") throw new XtreamError(`الاشتراك غير فعّال (الحالة: ${ui.status}).`);
+    const fmts: string[] = Array.isArray(ui.allowed_output_formats) ? ui.allowed_output_formats : [];
+    const ext = fmts.length === 0 || fmts.includes("ts") ? "ts" : "m3u8";
+
+    let cats: any[] = [];
+    try { cats = await getJson("&action=get_live_categories"); } catch { cats = []; }
+    let streams: any[] = [];
+    try { streams = await getJson("&action=get_live_streams"); } catch { streams = []; }
+    if (Array.isArray(streams) && streams.length) {
+      const catName = new Map<string, string>();
+      if (Array.isArray(cats)) for (const c of cats) catName.set(String(c.category_id), String(c.category_name));
+      const tag = hash(server + "|" + user);
+      const u = encodeURIComponent(user), p = encodeURIComponent(pass);
+      return streams.map((s: any, i: number) => ({
+        id: `x${tag}:${s.stream_id}`,
+        num: Number(s.num) || i + 1,
+        name: String(s.name ?? "قناة").trim() || "قناة",
+        logo: s.stream_icon ? String(s.stream_icon) : "",
+        group: catName.get(String(s.category_id)) || "عام",
+        url: `${server}/live/${u}/${p}/${s.stream_id}.${ext}`,
+        subName,
+      }));
+    }
+  }
+
+  // fallback: classic get.php playlist
+  let text = "";
+  try { text = await httpGet(xtreamPlaylistUrl(server, user, pass)); } catch { throw new XtreamError("تعذّر الاتصال بالخادم. تحقّق من الرابط والمنفذ ومن الإنترنت."); }
+  const ch = parseM3U(text, subName);
+  if (!ch.length) throw new XtreamError("الخادم لم يُرجع قنوات. تحقّق من البيانات أو من أن الاشتراك فعّال.");
+  return ch;
 }
 
 // ---------------- storage ----------------
