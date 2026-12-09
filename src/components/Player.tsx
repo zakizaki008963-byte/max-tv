@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import Hls from "hls.js";
-import { hasNativePlayer, playNative } from "../lib/nativePlayer";
+import { hasNativePlayer, playNative, type NativePlayArgs, type NativePlayResult } from "../lib/nativePlayer";
+import type { Channel } from "../lib/iptv";
 import { ArrowRight, Maximize, Pause, Play, Volume2, VolumeX, WifiOff } from "lucide-react";
 
 export interface PlayTarget {
@@ -8,8 +9,31 @@ export interface PlayTarget {
   title: string;
   subtitle?: string;
   live?: boolean;
+  /** episodes / movie list (VOD mode) */
   playlist?: { url: string; name: string }[];
+  /** live channels with the in-player channel list */
+  channels?: Channel[];
   index?: number;
+  group?: string;
+  favs?: string[];
+  onResult?: (r: NativePlayResult) => void;
+}
+
+function buildArgs(t: PlayTarget): NativePlayArgs {
+  if (t.channels?.length) {
+    const ch = t.channels;
+    return {
+      live: true, index: t.index ?? 0, group: t.group ?? "__all", favs: t.favs ?? [],
+      ids: ch.map((c) => c.id), names: ch.map((c) => c.name), urls: ch.map((c) => c.url),
+      groups: ch.map((c) => c.group), nums: ch.map((c, i) => c.num ?? i + 1),
+    };
+  }
+  const list = t.playlist?.length ? t.playlist : [{ url: t.url, name: t.title }];
+  return {
+    live: !!t.live && !t.playlist, index: t.index ?? 0, group: "__all", favs: t.favs ?? [],
+    ids: list.map((_, i) => "p" + i), names: list.map((x) => x.name), urls: list.map((x) => x.url),
+    groups: list.map(() => t.subtitle ?? ""), nums: list.map((_, i) => i + 1),
+  };
 }
 
 export default function Player({ target, onClose }: { target: PlayTarget; onClose: () => void }) {
@@ -30,9 +54,8 @@ export default function Player({ target, onClose }: { target: PlayTarget; onClos
   useEffect(() => {
     if (!native || launched.current) return;
     launched.current = true;
-    const items = target.playlist?.length ? target.playlist : [{ url: target.url, name: target.title }];
-    playNative(items, target.index ?? 0)
-      .then(() => onClose())
+    playNative(buildArgs(target))
+      .then((r) => { target.onResult?.(r ?? {}); onClose(); })
       .catch(() => { setLoading(false); setError("تعذّر فتح المشغّل الأصلي."); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

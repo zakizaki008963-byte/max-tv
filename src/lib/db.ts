@@ -27,3 +27,7 @@ async function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRe
 export const saveChannels = (id: string, channels: Channel[]) => run("readwrite", (s) => s.put(channels, id));
 export const loadChannels = (id: string) => run<Channel[] | undefined>("readonly", (s) => s.get(id) as IDBRequest<Channel[] | undefined>);
 export const deleteChannels = (id: string) => run("readwrite", (s) => s.delete(id));
+
+// generic cache (movies / series catalogues)
+export const saveKV = (key: string, value: unknown) => run("readwrite", (st) => st.put(value, key));
+export const loadKV = <T,>(key: string) => run<T | undefined>("readonly", (st) => st.get(key) as IDBRequest<T | undefined>);

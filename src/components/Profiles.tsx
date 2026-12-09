@@ -16,7 +16,7 @@ export default function Profiles({
   onSelect: (p: Profile) => void;
 }) {
   const [managing, setManaging] = useState(false);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(profiles.length === 0);
   const [name, setName] = useState("");
   const [hue, setHue] = useState(HUES[1]);
   const [editing, setEditing] = useState<string | null>(null);
@@ -24,8 +24,10 @@ export default function Profiles({
 
   const addProfile = () => {
     if (!name.trim()) return;
-    onChange([...profiles, { id: uid(), name: name.trim(), hue }]);
+    const np = { id: uid(), name: name.trim(), hue };
+    onChange([...profiles, np]);
     setName(""); setAdding(false);
+    if (profiles.length === 0) onSelect(np);
   };
 
   return (

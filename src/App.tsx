@@ -7,15 +7,16 @@ import Profiles from "./components/Profiles";
 import Settings from "./components/Settings";
 import Player, { type PlayTarget } from "./components/Player";
 import { MaxLogo, CatAvatar, ProfileAvatar } from "./components/Logo";
-import { HomeTab, ChannelsTab, MediaTab, SportsTab, MyListTab } from "./components/Tabs";
+import { HomeTab, ChannelsTab, type TabId } from "./components/Tabs";
+import { VodTab } from "./components/VodTab";
 import { SubscriptionsPage, BuildGuide } from "./components/Subscriptions";
-import { DEMO_CHANNELS, DEMO_MATCHES, DEMO_MEDIA, load, save, store, uid } from "./lib/iptv";
+import { load, save, store, uid } from "./lib/iptv";
 import type { Channel, Profile, Subscription } from "./lib/iptv";
 import { deleteChannels, loadChannels, saveChannels } from "./lib/db";
 import { useIsTV, useSpatialNav } from "./hooks/useTV";
 
 type Phase = "splash" | "profiles" | "app";
-type Tab = "home" | "movies" | "series" | "channels" | "sports" | "list";
+type Tab = TabId;
 type Overlay = null | "subs" | "settings" | "build";
 
 const NAV: { id: Tab; label: string; icon: typeof Home }[] = [
@@ -30,7 +31,10 @@ const NAV: { id: Tab; label: string; icon: typeof Home }[] = [
 export default function App() {
   const [phase, setPhase] = useState<Phase>("splash");
   const [profiles, setProfiles] = useState<Profile[]>(store.profiles());
-  const [activeId, setActiveId] = useState<string | null>(store.active());
+  const [activeId, setActiveId] = useState<string | null>(() => {
+    const a = store.active();
+    return a && store.profiles().some((p) => p.id === a) ? a : null;
+  });
   const [subs, setSubsState] = useState<Subscription[]>(store.subs());
   const [favs, setFavs] = useState<string[]>(store.favs());
   const [theme, setThemeState] = useState(store.theme());
@@ -112,6 +116,8 @@ export default function App() {
     save("maxtv.recents", next);
     return next;
   });
+  const setFavsAll = (ids: string[]) => { setFavs(ids); store.setFavs(ids); };
+  const goTab = (t: Tab) => { setTab(t); setOverlay(null); };
   const toggleFav = (id: string) => {
     setFavs((f) => {
       const next = f.includes(id) ? f.filter((x) => x !== id) : [...f, id];
@@ -122,23 +128,22 @@ export default function App() {
   };
 
   const channels = useMemo(() => {
-    const real = subs.filter((s) => s.active).flatMap((s) => s.channels);
-    return real.length ? real : DEMO_CHANNELS;
+    return subs.filter((s) => s.active).flatMap((s) => s.channels);
   }, [subs]);
   const activeProfile = profiles.find((p) => p.id === activeId);
 
   return (
-    <div className="h-full w-full bg-[#070604] grid place-items-center">
+    <div className="h-full w-full bg-[#070604]">
       {/* إطار هاتف على الشاشات الصغيرة/المتوسطة — وملء الشاشة على التلفزيون */}
-      <div className="relative w-full h-full md:max-w-[420px] md:h-[min(900px,94vh)] md:rounded-[38px] md:border-[6px] md:border-black md:shadow-[0_40px_120px_-30px_rgba(0,0,0,0.9)] md:ring-1 md:ring-white/10 lg:max-w-none lg:h-full lg:rounded-none lg:border-0 lg:shadow-none lg:ring-0 overflow-hidden bg-black">
+      <div className="relative w-full h-full overflow-hidden bg-black">
 
-        {phase === "splash" && <Splash onDone={() => setPhase(activeId ? "app" : "profiles")} />}
+        {phase === "splash" && <Splash onDone={() => { if (activeId) { setPhase("app"); if (store.subs().length === 0) setOverlay("subs"); } else setPhase("profiles"); }} />}
 
         {phase === "profiles" && (
           <Profiles
             profiles={profiles}
             onChange={(p) => { setProfiles(p); store.setProfiles(p); }}
-            onSelect={(p) => { setActiveId(p.id); store.setActive(p.id); setPhase("app"); toast(`أهلًا ${p.name}`); }}
+            onSelect={(p) => { setActiveId(p.id); store.setActive(p.id); setPhase("app"); if (store.subs().length === 0) setOverlay("subs"); else toast(`أهلًا ${p.name}`); }}
           />
         )}
 
@@ -203,8 +208,9 @@ export default function App() {
                         <button onClick={() => setBellOpen(false)}><X size={14} className="text-white/60" /></button>
                       </div>
                       {[
-                        { t: "مرحبًا بك في MAX TV", d: "أضِف اشتراكك لبدء مشاهدة قنواتك المفضلة." },
-                        { t: "القنوات التجريبية جاهزة", d: `${DEMO_CHANNELS.length} قنوات مباشرة متاحة الآن.` },
+                        subs.length === 0
+                          ? { t: "أضِف كود Xtream", d: "ادخل الكود وستظهر القنوات والأفلام والمسلسلات مباشرة." }
+                          : { t: "حساباتك جاهزة", d: `${channels.length} قناة متاحة الآن.` },
                       ].map((n, i) => (
                         <button key={i} onClick={() => { setBellOpen(false); setOverlay("subs"); }} className="w-full text-right rounded-xl p-2.5 hover:bg-white/5 transition">
                           <div className="text-sm font-bold flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full accent-bg" /> {n.t}</div>
@@ -223,7 +229,7 @@ export default function App() {
               {/* content */}
               <main className="flex-1 scroll-y relative min-h-0">
                 {overlay === "subs" ? (
-                  <SubscriptionsPage subs={subs} setSubs={setSubs} toast={toast} onBack={() => setOverlay(null)} />
+                  <SubscriptionsPage autoAdd subs={subs} setSubs={setSubs} toast={toast} onBack={() => setOverlay(null)} />
                 ) : overlay === "settings" ? (
                   <Settings
                     theme={theme}
@@ -234,12 +240,12 @@ export default function App() {
                   />
                 ) : (
                   <>
-                    {tab === "home" && <HomeTab media={DEMO_MEDIA} channels={channels} matches={DEMO_MATCHES} favs={favs} onFav={toggleFav} onPlay={setPlaying} />}
-                    {tab === "movies" && <MediaTab items={DEMO_MEDIA.filter((m) => m.kind === "movie")} favs={favs} onFav={toggleFav} onPlay={setPlaying} />}
-                    {tab === "series" && <MediaTab items={DEMO_MEDIA.filter((m) => m.kind === "series")} favs={favs} onFav={toggleFav} onPlay={setPlaying} />}
-                    {tab === "channels" && <ChannelsTab channels={channels} favs={favs} onFav={toggleFav} recents={recents} onWatch={markRecent} onPlay={setPlaying} />}
-                    {tab === "sports" && <SportsTab matches={DEMO_MATCHES} channels={channels} onPlay={setPlaying} />}
-                    {tab === "list" && <MyListTab media={DEMO_MEDIA} favs={favs} onFav={toggleFav} onPlay={setPlaying} />}
+                    {tab === "home" && <HomeTab name={activeProfile.name} channels={channels} subs={subs} favs={favs} recents={recents} onGo={goTab} onAdd={() => setOverlay("subs")} onWatch={markRecent} onSetFavs={setFavsAll} onPlay={setPlaying} />}
+                    {tab === "movies" && <VodTab kind="movie" subs={subs} onPlay={setPlaying} />}
+                    {tab === "series" && <VodTab kind="series" subs={subs} onPlay={setPlaying} />}
+                    {tab === "channels" && <ChannelsTab channels={channels} favs={favs} onFav={toggleFav} recents={recents} onWatch={markRecent} onSetFavs={setFavsAll} onPlay={setPlaying} />}
+                    {tab === "sports" && <ChannelsTab sports channels={channels} favs={favs} onFav={toggleFav} recents={recents} onWatch={markRecent} onSetFavs={setFavsAll} onPlay={setPlaying} />}
+                    {tab === "list" && <ChannelsTab initialGroup="__fav" channels={channels} favs={favs} onFav={toggleFav} recents={recents} onWatch={markRecent} onSetFavs={setFavsAll} onPlay={setPlaying} />}
                   </>
                 )}
               </main>

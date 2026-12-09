@@ -2,7 +2,7 @@ import { useState } from "react";
 import JSZip from "jszip";
 import { ArrowRight, Check, Copy, Crown, Download, FileArchive, GitBranch, KeyRound, Link2, Loader2, Pencil, Plus, RefreshCw, Server, Trash2, X } from "lucide-react";
 import type { Channel, Subscription } from "../lib/iptv";
-import { DEMO_CHANNELS, XtreamError, fetchXtreamChannels, httpGet, normalizeXtream, parseM3U, uid, xtreamPlaylistUrl } from "../lib/iptv";
+import { XtreamError, fetchXtreamChannels, httpGet, normalizeXtream, parseM3U, uid, xtreamPlaylistUrl } from "../lib/iptv";
 
 // ================= ADD / EDIT MODAL =================
 export function SubModal({
@@ -20,15 +20,8 @@ export function SubModal({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
-  const submit = async (fallbackDemo = false) => {
+  const submit = async () => {
     setErr("");
-    if (fallbackDemo) {
-      onSave({
-        id: initial?.id ?? uid(), name: "قائمة MAX التجريبية", type: "m3u", url: "demo://max",
-        channels: DEMO_CHANNELS, addedAt: Date.now(), active: true,
-      });
-      return;
-    }
     let t = type, s = server, u = user, p = pass;
     if (t === "m3u" && /[?&]username=/.test(url) && /[?&]password=/.test(url)) {
       const n = normalizeXtream(url, "", ""); t = "xtream"; s = n.server; u = n.user; p = n.pass;
@@ -101,11 +94,6 @@ export function SubModal({
             {busy ? "جارٍ الجلب..." : "إضافة الاشتراك"}
           </button>
         </div>
-        {err && (
-          <button onClick={() => submit(true)} className="w-full mt-2 rounded-xl py-3 font-bold glass text-[var(--accent)] hover:bg-white/10 transition flex items-center justify-center gap-2">
-            <Download size={16} /> استخدام القائمة التجريبية
-          </button>
-        )}
         <p className="text-center text-xs text-[var(--cream-dim)]/70 mt-4">تطوير فريق MAX Studio</p>
       </div>
     </div>
@@ -130,19 +118,19 @@ function Field({ label, value, onChange, placeholder, type = "text", ltr }: { la
 
 // ================= SUBSCRIPTIONS PAGE =================
 export function SubscriptionsPage({
-  subs, setSubs, toast, onBack,
+  subs, setSubs, toast, onBack, autoAdd = false,
 }: {
+  autoAdd?: boolean;
   subs: Subscription[];
   setSubs: (s: Subscription[]) => void;
   toast: (m: string) => void;
   onBack: () => void;
 }) {
-  const [modal, setModal] = useState<{ open: boolean; edit?: Subscription }>({ open: false });
+  const [modal, setModal] = useState<{ open: boolean; edit?: Subscription }>({ open: autoAdd && subs.length === 0 });
   const [code, setCode] = useState("");
   const [refreshing, setRefreshing] = useState<string | null>(null);
 
   const refresh = async (s: Subscription) => {
-    if (!s.url || s.url.startsWith("demo://")) { toast("القائمة التجريبية محدّثة دائمًا"); return; }
     setRefreshing(s.id);
     try {
       const channels = s.type === "xtream" && s.server && s.username && s.password
