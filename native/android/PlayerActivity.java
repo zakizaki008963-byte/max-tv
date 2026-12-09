@@ -102,9 +102,21 @@ public class PlayerActivity extends AppCompatActivity {
             AspectRatioFrameLayout.RESIZE_MODE_FILL};
     private static final String[] ASPECT_LABELS = {"\u0645\u0644\u0627\u0626\u0645", "\u0645\u0644\u0621 \u0627\u0644\u0634\u0627\u0634\u0629", "\u062a\u0645\u062f\u064a\u062f"};
 
+    public static String lastError = null;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        lastError = null;
+        try {
+            init();
+        } catch (Throwable t) {
+            lastError = t.getClass().getSimpleName() + ": " + t.getMessage();
+            finish();
+        }
+    }
+
+    private void init() {
         if (urls == null || urls.isEmpty()) {
             finish();
             return;
@@ -708,6 +720,7 @@ public class PlayerActivity extends AppCompatActivity {
         Intent d = new Intent();
         d.putStringArrayListExtra("favs", new ArrayList<>(favs));
         d.putStringArrayListExtra("watched", new ArrayList<>(watched));
+        if (lastError != null) d.putExtra("error", lastError);
         setResult(RESULT_OK, d);
         super.finish();
     }

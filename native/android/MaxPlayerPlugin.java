@@ -1,6 +1,8 @@
 package __PACKAGE__;
 
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 
 import androidx.activity.result.ActivityResult;
 
@@ -12,12 +14,44 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.HashSet;
 
 /** Opens the native ExoPlayer screen. Resolves when the user closes it, returning favourites + watched ids. */
 @CapacitorPlugin(name = "MaxPlayer")
 public class MaxPlayerPlugin extends Plugin {
+
+    /** Records the stack trace of any crash so the app can show it on the next launch. */
+    @Override
+    public void load() {
+        final Context ctx = getContext();
+        final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
+            @Override
+            public void uncaughtException(Thread t, Throwable e) {
+                try {
+                    StringWriter sw = new StringWriter();
+                    e.printStackTrace(new PrintWriter(sw));
+                    String trace = sw.toString();
+                    if (trace.length() > 3000) trace = trace.substring(0, 3000);
+                    ctx.getSharedPreferences("maxcrash", Context.MODE_PRIVATE).edit().putString("trace", trace).commit();
+                } catch (Throwable ignored) {
+                }
+                if (prev != null) prev.uncaughtException(t, e);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void lastCrash(PluginCall call) {
+        SharedPreferences sp = getContext().getSharedPreferences("maxcrash", Context.MODE_PRIVATE);
+        JSObject ret = new JSObject();
+        ret.put("trace", sp.getString("trace", ""));
+        sp.edit().remove("trace").apply();
+        call.resolve(ret);
+    }
 
     private static ArrayList<String> strings(JSArray a) throws Exception {
         ArrayList<String> out = new ArrayList<>();
@@ -79,6 +113,8 @@ public class MaxPlayerPlugin extends Plugin {
                 ArrayList<String> watched = data.getStringArrayListExtra("watched");
                 if (favs != null) ret.put("favs", new JSArray(favs));
                 if (watched != null) ret.put("watched", new JSArray(watched));
+                String err = data.getStringExtra("error");
+                if (err != null) ret.put("error", err);
             }
         } catch (Exception ignored) {
         }

@@ -19,11 +19,25 @@ export interface PlayTarget {
   onResult?: (r: NativePlayResult) => void;
 }
 
+const MAX_NATIVE = 3000; // never push tens of thousands of channels through the bridge
+
 function buildArgs(t: PlayTarget): NativePlayArgs {
   if (t.channels?.length) {
-    const ch = t.channels;
+    let ch = t.channels;
+    let index = t.index ?? 0;
+    let group = t.group ?? "__all";
+    if (ch.length > MAX_NATIVE) {
+      // keep the opened channel's own category (capped around it)
+      const cur = ch[Math.min(index, ch.length - 1)];
+      const same = ch.filter((c) => c.group === cur.group);
+      const at = Math.max(same.findIndex((c) => c.id === cur.id), 0);
+      const from = Math.max(0, Math.min(at - MAX_NATIVE / 2, same.length - MAX_NATIVE));
+      ch = same.slice(from, from + MAX_NATIVE);
+      index = Math.max(ch.findIndex((c) => c.id === cur.id), 0);
+      group = "__all";
+    }
     return {
-      live: true, index: t.index ?? 0, group: t.group ?? "__all", favs: t.favs ?? [],
+      live: true, index, group, favs: t.favs ?? [],
       ids: ch.map((c) => c.id), names: ch.map((c) => c.name), urls: ch.map((c) => c.url),
       groups: ch.map((c) => c.group), nums: ch.map((c, i) => c.num ?? i + 1),
     };
@@ -55,8 +69,12 @@ export default function Player({ target, onClose }: { target: PlayTarget; onClos
     if (!native || launched.current) return;
     launched.current = true;
     playNative(buildArgs(target))
-      .then((r) => { target.onResult?.(r ?? {}); onClose(); })
-      .catch(() => { setLoading(false); setError("تعذّر فتح المشغّل الأصلي."); });
+      .then((r) => {
+        if (r?.error) { setLoading(false); setError("تعذّر تشغيل القناة: " + r.error); return; }
+        target.onResult?.(r ?? {});
+        onClose();
+      })
+      .catch((e) => { setLoading(false); setError("تعذّر فتح المشغّل الأصلي: " + String(e?.message ?? e)); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -131,6 +149,23 @@ export default function Player({ target, onClose }: { target: PlayTarget; onClos
     if (v.paused) v.play().catch(() => {}); else v.pause();
     setPlaying(!v.paused);
   };
+
+  // Native app: only a plain black screen + spinner while the native player opens (no video element / play button).
+  if (native) {
+    return (
+      <div className="absolute inset-0 z-50 bg-black grid place-items-center">
+        {error ? (
+          <div className="panel rounded-2xl p-6 max-w-sm text-center anim-pop">
+            <WifiOff className="mx-auto text-[var(--accent)] mb-3" size={36} />
+            <p className="font-bold leading-relaxed break-words">{error}</p>
+            <button onClick={onClose} className="btn-gold rounded-xl px-6 py-2.5 font-extrabold mt-5">رجوع</button>
+          </div>
+        ) : (
+          <div className="w-14 h-14 rounded-full border-4 border-white/20 border-t-[var(--accent)] spin-slow" />
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="absolute inset-0 z-50 bg-black" onMouseMove={poke} onTouchStart={poke}>

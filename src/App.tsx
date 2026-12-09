@@ -14,6 +14,7 @@ import { load, save, store, uid } from "./lib/iptv";
 import type { Channel, Profile, Subscription } from "./lib/iptv";
 import { deleteChannels, loadChannels, saveChannels } from "./lib/db";
 import { useIsTV, useSpatialNav } from "./hooks/useTV";
+import { lastCrash } from "./lib/nativePlayer";
 
 type Phase = "splash" | "profiles" | "app";
 type Tab = TabId;
@@ -43,6 +44,13 @@ export default function App() {
   const [playing, setPlaying] = useState<PlayTarget | null>(null);
   const [toasts, setToasts] = useState<{ id: string; msg: string }[]>([]);
   const [bellOpen, setBellOpen] = useState(false);
+  const [crash, setCrash] = useState("");
+
+  // If the app closed unexpectedly last time, show the technical reason (helps fix it).
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    lastCrash().then((r) => { if (r?.trace) setCrash(r.trace); }).catch(() => {});
+  }, []);
 
   const isTV = useIsTV();
   useSpatialNav(isTV && phase === "app" && !playing);
@@ -280,6 +288,15 @@ export default function App() {
         {/* overlays */}
         {overlay === "build" && <BuildGuide onClose={() => setOverlay("settings")} />}
         {playing && <Player target={playing} onClose={() => setPlaying(null)} />}
+
+        {crash && (
+          <div className="fixed inset-0 z-[90] bg-black/95 p-5 flex flex-col">
+            <h3 className="font-extrabold text-lg mb-2">توقّف التطبيق في المرة السابقة</h3>
+            <p className="text-sm text-[var(--cream-dim)] mb-3">صوّر هذه الشاشة وأرسلها للمطوّر لإصلاح المشكلة.</p>
+            <pre dir="ltr" className="flex-1 overflow-auto text-[11px] leading-snug text-left bg-white/5 rounded-xl p-3 whitespace-pre-wrap break-all select-text">{crash}</pre>
+            <button onClick={() => setCrash("")} className="btn-gold rounded-xl py-3 font-extrabold mt-3">إغلاق</button>
+          </div>
+        )}
 
         {/* toasts */}
         <div className="absolute top-4 inset-x-0 z-[60] flex flex-col items-center gap-2 pointer-events-none px-6">
