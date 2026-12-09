@@ -48,7 +48,12 @@ export function HomeTab({
       <div className="panel rounded-3xl p-6">
         <h2 className="font-display text-3xl">أهلًا {name}</h2>
         {subs.length ? (
-          <p className="text-[var(--cream-dim)] mt-1.5">{channels.length.toLocaleString("ar")} قناة من {subs.length} حساب</p>
+          <>
+            <p className="text-[var(--cream-dim)] mt-1.5">{channels.length.toLocaleString("ar")} قناة من {subs.length} حساب</p>
+            <button onClick={onAdd} className="glass rounded-full px-5 py-2.5 font-extrabold mt-4 inline-flex items-center gap-2 text-sm">
+              <Plus size={16} /> إضافة حساب آخر
+            </button>
+          </>
         ) : (
           <>
             <p className="text-[var(--cream-dim)] mt-1.5">أدخل كود Xtream أو رابط M3U وسيعمل كل شيء مباشرة.</p>

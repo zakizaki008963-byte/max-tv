@@ -126,7 +126,7 @@ export function SubscriptionsPage({
   toast: (m: string) => void;
   onBack: () => void;
 }) {
-  const [modal, setModal] = useState<{ open: boolean; edit?: Subscription }>({ open: autoAdd && subs.length === 0 });
+  const [modal, setModal] = useState<{ open: boolean; edit?: Subscription }>({ open: autoAdd });
   const [code, setCode] = useState("");
   const [refreshing, setRefreshing] = useState<string | null>(null);
 

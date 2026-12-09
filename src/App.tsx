@@ -45,6 +45,8 @@ export default function App() {
   const [toasts, setToasts] = useState<{ id: string; msg: string }[]>([]);
   const [bellOpen, setBellOpen] = useState(false);
   const [crash, setCrash] = useState("");
+  const [autoAdd, setAutoAdd] = useState(false);
+  const openSubs = (add = false) => { setAutoAdd(add); setOverlay("subs"); };
 
   // If the app closed unexpectedly last time, show the technical reason (helps fix it).
   useEffect(() => {
@@ -145,13 +147,13 @@ export default function App() {
       {/* إطار هاتف على الشاشات الصغيرة/المتوسطة — وملء الشاشة على التلفزيون */}
       <div className="relative w-full h-full overflow-hidden bg-black">
 
-        {phase === "splash" && <Splash onDone={() => { if (activeId) { setPhase("app"); if (store.subs().length === 0) setOverlay("subs"); } else setPhase("profiles"); }} />}
+        {phase === "splash" && <Splash onDone={() => { if (activeId) { setPhase("app"); if (store.subs().length === 0) openSubs(true); } else setPhase("profiles"); }} />}
 
         {phase === "profiles" && (
           <Profiles
             profiles={profiles}
             onChange={(p) => { setProfiles(p); store.setProfiles(p); }}
-            onSelect={(p) => { setActiveId(p.id); store.setActive(p.id); setPhase("app"); if (store.subs().length === 0) setOverlay("subs"); else toast(`أهلًا ${p.name}`); }}
+            onSelect={(p) => { setActiveId(p.id); store.setActive(p.id); setPhase("app"); if (store.subs().length === 0) openSubs(true); else toast(`أهلًا ${p.name}`); }}
           />
         )}
 
@@ -177,7 +179,7 @@ export default function App() {
                   })}
                 </nav>
                 <div className="flex flex-col gap-2 pt-4 border-t border-white/10">
-                  <button onClick={() => setOverlay("subs")} className={`flex items-center gap-3 rounded-xl px-4 py-3 font-bold transition ${overlay === "subs" ? "btn-gold" : "text-[var(--cream-dim)] hover:bg-white/8 hover:text-white"}`}>
+                  <button onClick={() => openSubs()} className={`flex items-center gap-3 rounded-xl px-4 py-3 font-bold transition ${overlay === "subs" ? "btn-gold" : "text-[var(--cream-dim)] hover:bg-white/8 hover:text-white"}`}>
                     <MonitorPlay size={20} /> الاشتراكات
                   </button>
                   <button onClick={() => setOverlay("settings")} className={`flex items-center gap-3 rounded-xl px-4 py-3 font-bold transition ${overlay === "settings" ? "btn-gold" : "text-[var(--cream-dim)] hover:bg-white/8 hover:text-white"}`}>
@@ -206,6 +208,7 @@ export default function App() {
                     <span className="w-1.5 h-1.5 rounded-full bg-[var(--live)] live-dot" /> وضع التلفزيون · تنقّل بالأسهم
                   </span>
                 )}
+                <TopBtn onClick={() => openSubs()} label="الاشتراكات والحسابات"><MonitorPlay size={19} /></TopBtn>
                 <TopBtn onClick={() => { setTab("channels"); setOverlay(null); }} label="بحث"><Search size={19} /></TopBtn>
                 <div className="relative">
                   <TopBtn onClick={() => setBellOpen((v) => !v)} label="الإشعارات"><Bell size={19} /></TopBtn>
@@ -220,7 +223,7 @@ export default function App() {
                           ? { t: "أضِف كود Xtream", d: "ادخل الكود وستظهر القنوات والأفلام والمسلسلات مباشرة." }
                           : { t: "حساباتك جاهزة", d: `${channels.length} قناة متاحة الآن.` },
                       ].map((n, i) => (
-                        <button key={i} onClick={() => { setBellOpen(false); setOverlay("subs"); }} className="w-full text-right rounded-xl p-2.5 hover:bg-white/5 transition">
+                        <button key={i} onClick={() => { setBellOpen(false); openSubs(); }} className="w-full text-right rounded-xl p-2.5 hover:bg-white/5 transition">
                           <div className="text-sm font-bold flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full accent-bg" /> {n.t}</div>
                           <div className="text-xs text-[var(--cream-dim)] mt-0.5">{n.d}</div>
                         </button>
@@ -237,7 +240,7 @@ export default function App() {
               {/* content */}
               <main className="flex-1 scroll-y relative min-h-0">
                 {overlay === "subs" ? (
-                  <SubscriptionsPage autoAdd subs={subs} setSubs={setSubs} toast={toast} onBack={() => setOverlay(null)} />
+                  <SubscriptionsPage autoAdd={autoAdd} subs={subs} setSubs={setSubs} toast={toast} onBack={() => { setAutoAdd(false); setOverlay(null); }} />
                 ) : overlay === "settings" ? (
                   <Settings
                     theme={theme}
@@ -248,7 +251,7 @@ export default function App() {
                   />
                 ) : (
                   <>
-                    {tab === "home" && <HomeTab name={activeProfile.name} channels={channels} subs={subs} favs={favs} recents={recents} onGo={goTab} onAdd={() => setOverlay("subs")} onWatch={markRecent} onSetFavs={setFavsAll} onPlay={setPlaying} />}
+                    {tab === "home" && <HomeTab name={activeProfile.name} channels={channels} subs={subs} favs={favs} recents={recents} onGo={goTab} onAdd={() => openSubs(true)} onWatch={markRecent} onSetFavs={setFavsAll} onPlay={setPlaying} />}
                     {tab === "movies" && <VodTab kind="movie" subs={subs} onPlay={setPlaying} />}
                     {tab === "series" && <VodTab kind="series" subs={subs} onPlay={setPlaying} />}
                     {tab === "channels" && <ChannelsTab channels={channels} favs={favs} onFav={toggleFav} recents={recents} onWatch={markRecent} onSetFavs={setFavsAll} onPlay={setPlaying} />}
@@ -277,7 +280,7 @@ export default function App() {
               )}
 
               {!overlay && tab === "home" && subs.length === 0 && (
-                <button onClick={() => setOverlay("subs")} className="absolute bottom-20 left-4 lg:bottom-8 btn-gold rounded-full px-4 py-3 font-extrabold text-sm shadow-2xl flex items-center gap-2 anim-rise d5 hover:scale-105 transition">
+                <button onClick={() => openSubs(true)} className="absolute bottom-20 left-4 lg:bottom-8 btn-gold rounded-full px-4 py-3 font-extrabold text-sm shadow-2xl flex items-center gap-2 anim-rise d5 hover:scale-105 transition">
                   <Tv size={16} /> أضِف اشتراكك
                 </button>
               )}
