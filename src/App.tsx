@@ -159,11 +159,11 @@ export default function App() {
 
         {phase === "app" && activeProfile && (
           <div className="app-bg relative h-full flex" data-tv={isTV}>
-            {/* ====== الشريط الجانبي للتلفزيون ====== */}
+            {/* ====== شريط الأيقونات للتلفزيون ====== */}
             {isTV && (
-              <aside className="w-60 shrink-0 bg-black/55 backdrop-blur border-l border-white/8 flex flex-col p-5">
-                <button onClick={() => { setTab("home"); setOverlay(null); }} className="mb-8 self-start"><MaxLogo size={40} /></button>
-                <nav className="flex flex-col gap-1.5 flex-1">
+              <aside className="w-28 shrink-0 bg-black/60 backdrop-blur border-l border-white/10 flex flex-col items-center py-4">
+                <button onClick={() => { setTab("home"); setOverlay(null); }} className="mb-3"><MaxLogo size={46} /></button>
+                <nav className="flex flex-col gap-1.5 flex-1 w-full px-2 overflow-y-auto scroll-y">
                   {NAV.map((n) => {
                     const Active = tab === n.id && !overlay;
                     const Icon = n.icon;
@@ -171,25 +171,24 @@ export default function App() {
                       <button
                         key={n.id}
                         onClick={() => { setTab(n.id); setOverlay(null); }}
-                        className={`flex items-center gap-3 rounded-xl px-4 py-3 font-extrabold text-base transition ${Active ? "btn-gold" : "text-[var(--cream-dim)] hover:bg-white/8 hover:text-white"}`}
+                        className={`w-full rounded-2xl py-2.5 flex flex-col items-center gap-1 font-extrabold transition ${Active ? "btn-gold" : "text-[var(--cream-dim)] hover:bg-white/10 hover:text-white"}`}
                       >
-                        <Icon size={21} strokeWidth={Active ? 2.5 : 2} /> {n.label}
+                        <Icon size={26} strokeWidth={Active ? 2.5 : 2} />
+                        <span className="text-[11px] leading-none">{n.label}</span>
                       </button>
                     );
                   })}
                 </nav>
-                <div className="flex flex-col gap-2 pt-4 border-t border-white/10">
-                  <button onClick={() => openSubs()} className={`flex items-center gap-3 rounded-xl px-4 py-3 font-bold transition ${overlay === "subs" ? "btn-gold" : "text-[var(--cream-dim)] hover:bg-white/8 hover:text-white"}`}>
-                    <MonitorPlay size={20} /> الاشتراكات
+                <div className="flex flex-col gap-1.5 w-full px-2 pt-3 border-t border-white/10">
+                  <button onClick={() => openSubs()} className={`w-full rounded-2xl py-2.5 flex flex-col items-center gap-1 font-bold transition ${overlay === "subs" ? "btn-gold" : "text-[var(--cream-dim)] hover:bg-white/10 hover:text-white"}`}>
+                    <MonitorPlay size={24} /><span className="text-[11px] leading-none">الاشتراكات</span>
                   </button>
-                  <button onClick={() => setOverlay("settings")} className={`flex items-center gap-3 rounded-xl px-4 py-3 font-bold transition ${overlay === "settings" ? "btn-gold" : "text-[var(--cream-dim)] hover:bg-white/8 hover:text-white"}`}>
-                    <SettingsIcon size={20} /> الإعدادات
+                  <button onClick={() => setOverlay("settings")} className={`w-full rounded-2xl py-2.5 flex flex-col items-center gap-1 font-bold transition ${overlay === "settings" ? "btn-gold" : "text-[var(--cream-dim)] hover:bg-white/10 hover:text-white"}`}>
+                    <SettingsIcon size={24} /><span className="text-[11px] leading-none">الإعدادات</span>
                   </button>
-                  <button onClick={() => setPhase("profiles")} className="flex items-center gap-3 rounded-xl px-4 py-2.5 hover:bg-white/8 transition">
-                    <span className="rounded-[26%] overflow-hidden ring-2 ring-white/20">
-                      {activeProfile.id === "demo" ? <CatAvatar size={34} /> : <ProfileAvatar hue={activeProfile.hue} size={34} label={activeProfile.name} />}
-                    </span>
-                    <span className="font-bold text-sm truncate">{activeProfile.name}</span>
+                  <button onClick={() => setPhase("profiles")} className="w-full rounded-2xl py-2 flex flex-col items-center gap-1 hover:bg-white/10 transition">
+                    <span className="rounded-[26%] overflow-hidden ring-2 ring-white/20"><ProfileAvatar hue={activeProfile.hue} size={34} label={activeProfile.name} /></span>
+                    <span className="text-[11px] leading-none font-bold truncate max-w-full px-1">{activeProfile.name}</span>
                   </button>
                 </div>
               </aside>
@@ -198,16 +197,13 @@ export default function App() {
             <div className="flex-1 min-w-0 flex flex-col">
               {/* top bar */}
               <header className="flex items-center gap-2 px-4 pt-4 pb-2 shrink-0">
-                <button onClick={() => { setTab("home"); setOverlay(null); }} className="shrink-0 lg:hidden"><MaxLogo size={34} /></button>
+                {!isTV && <button onClick={() => { setTab("home"); setOverlay(null); }} className="shrink-0"><MaxLogo size={34} /></button>}
                 {isTV && !overlay && (
                   <h1 className="font-display text-2xl text-[var(--cream)]/90">{NAV.find((n) => n.id === tab)?.label}</h1>
                 )}
                 <div className="flex-1" />
-                {isTV && (
-                  <span className="hidden lg:flex items-center gap-1.5 text-xs font-bold text-[var(--cream-dim)] glass rounded-full px-3 py-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--live)] live-dot" /> وضع التلفزيون · تنقّل بالأسهم
-                  </span>
-                )}
+                {!isTV && (
+                  <>
                 <TopBtn onClick={() => openSubs()} label="الاشتراكات والحسابات"><MonitorPlay size={19} /></TopBtn>
                 <TopBtn onClick={() => { setTab("channels"); setOverlay(null); }} label="بحث"><Search size={19} /></TopBtn>
                 <div className="relative">
@@ -235,6 +231,8 @@ export default function App() {
                 <button onClick={() => setPhase("profiles")} className="rounded-[26%] overflow-hidden ring-2 ring-white/20 hover:ring-[var(--accent)] transition shrink-0">
                   {activeProfile.id === "demo" ? <CatAvatar size={38} /> : <ProfileAvatar hue={activeProfile.hue} size={38} label={activeProfile.name} />}
                 </button>
+                  </>
+                )}
               </header>
 
               {/* content */}
@@ -254,16 +252,16 @@ export default function App() {
                     {tab === "home" && <HomeTab name={activeProfile.name} channels={channels} subs={subs} favs={favs} recents={recents} onGo={goTab} onAdd={() => openSubs(true)} onWatch={markRecent} onSetFavs={setFavsAll} onPlay={setPlaying} />}
                     {tab === "movies" && <VodTab kind="movie" subs={subs} onPlay={setPlaying} />}
                     {tab === "series" && <VodTab kind="series" subs={subs} onPlay={setPlaying} />}
-                    {tab === "channels" && <ChannelsTab channels={channels} favs={favs} onFav={toggleFav} recents={recents} onWatch={markRecent} onSetFavs={setFavsAll} onPlay={setPlaying} />}
-                    {tab === "sports" && <ChannelsTab sports channels={channels} favs={favs} onFav={toggleFav} recents={recents} onWatch={markRecent} onSetFavs={setFavsAll} onPlay={setPlaying} />}
-                    {tab === "list" && <ChannelsTab initialGroup="__fav" channels={channels} favs={favs} onFav={toggleFav} recents={recents} onWatch={markRecent} onSetFavs={setFavsAll} onPlay={setPlaying} />}
+                    {tab === "channels" && <ChannelsTab subs={subs} channels={channels} favs={favs} onFav={toggleFav} recents={recents} onWatch={markRecent} onSetFavs={setFavsAll} onPlay={setPlaying} />}
+                    {tab === "sports" && <ChannelsTab subs={subs} sports channels={channels} favs={favs} onFav={toggleFav} recents={recents} onWatch={markRecent} onSetFavs={setFavsAll} onPlay={setPlaying} />}
+                    {tab === "list" && <ChannelsTab subs={subs} initialGroup="__fav" channels={channels} favs={favs} onFav={toggleFav} recents={recents} onWatch={markRecent} onSetFavs={setFavsAll} onPlay={setPlaying} />}
                   </>
                 )}
               </main>
 
               {/* bottom nav — للهاتف فقط */}
-              {!overlay && (
-                <nav className="lg:hidden shrink-0 bg-black/85 backdrop-blur border-t border-white/5 flex">
+              {!overlay && !isTV && (
+                <nav className="shrink-0 bg-black/85 backdrop-blur border-t border-white/5 flex">
                   {NAV.map((n) => {
                     const Active = tab === n.id;
                     const Icon = n.icon;

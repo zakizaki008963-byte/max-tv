@@ -1,6 +1,7 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Clapperboard, Clock, Film, Heart, LayoutGrid, Plus, Search, Trophy, Tv } from "lucide-react";
-import type { Channel, Subscription } from "../lib/iptv";
+import type { Channel, EpgItem, Subscription } from "../lib/iptv";
+import { fetchShortEpg } from "../lib/iptv";
 import type { PlayTarget } from "./Player";
 import { useIsTV } from "../hooks/useTV";
 
@@ -90,6 +91,62 @@ export function HomeTab({
 }
 
 // ---------- CHANNELS ----------
+const epgCache = new Map<string, EpgItem[]>();
+
+function ChannelInfo({ c, subs }: { c: Channel | null; subs: Subscription[] }) {
+  const [epg, setEpg] = useState<EpgItem[] | null>(null);
+  useEffect(() => {
+    setEpg(null);
+    if (!c) return;
+    const sub = subs.find((s) => s.name === c.subName);
+    const sid = c.id.startsWith("x") ? c.id.split(":")[1] : "";
+    if (!sub || sub.type !== "xtream" || !sid) { setEpg([]); return; }
+    const key = c.id;
+    const hit = epgCache.get(key);
+    if (hit) { setEpg(hit); return; }
+    let alive = true;
+    const t = setTimeout(() => {
+      fetchShortEpg(sub, sid).then((r) => { epgCache.set(key, r); if (alive) setEpg(r); }).catch(() => { if (alive) setEpg([]); });
+    }, 350);
+    return () => { alive = false; clearTimeout(t); };
+  }, [c, subs]);
+
+  if (!c) {
+    return <div className="panel rounded-2xl p-6 text-center text-[var(--cream-dim)] font-bold">اختر قناة لعرض البرنامج الحالي</div>;
+  }
+  const now = Date.now() / 1000;
+  const cur = epg?.find((e) => e.start <= now && e.end > now) ?? epg?.[0];
+  const nextUp = epg?.find((e) => cur && e.start >= cur.end);
+  const pct = cur && cur.end > cur.start ? Math.max(0, Math.min(100, ((now - cur.start) / (cur.end - cur.start)) * 100)) : 0;
+  const hm = (t: number) => new Date(t * 1000).toLocaleTimeString("ar", { hour: "2-digit", minute: "2-digit" });
+  return (
+    <div className="panel rounded-2xl p-5 flex flex-col gap-3">
+      <div className="flex items-center gap-3">
+        <ChannelLogo c={c} />
+        <div className="min-w-0">
+          <div className="font-extrabold text-lg truncate">{c.name}</div>
+          <div className="text-xs text-[var(--cream-dim)] truncate">{c.group}</div>
+        </div>
+      </div>
+      {epg === null ? (
+        <p className="text-sm text-[var(--cream-dim)]">جارٍ تحميل دليل البرامج...</p>
+      ) : cur ? (
+        <>
+          <div>
+            <div className="text-xs text-[var(--accent)] font-extrabold mb-1">الآن · {hm(cur.start)} – {hm(cur.end)}</div>
+            <div className="font-bold leading-snug">{cur.title}</div>
+            <div className="h-1.5 rounded-full bg-white/15 mt-2 overflow-hidden"><div className="h-full accent-bg" style={{ width: pct + "%" }} /></div>
+            {cur.desc && <p className="text-xs text-white/65 mt-2 line-clamp-4">{cur.desc}</p>}
+          </div>
+          {nextUp && <div className="text-xs text-[var(--cream-dim)]"><b className="text-white/80">التالي ·</b> {hm(nextUp.start)} {nextUp.title}</div>}
+        </>
+      ) : (
+        <p className="text-sm text-[var(--cream-dim)]">لا يوجد دليل برامج لهذه القناة.</p>
+      )}
+      <p className="text-xs text-[var(--cream-dim)] pt-1 border-t border-white/10">اضغط OK للمشاهدة</p>
+    </div>
+  );
+}
 function ChannelLogo({ c }: { c: Channel }) {
   const [bad, setBad] = useState(false);
   if (c.logo && !bad) {
@@ -101,14 +158,23 @@ function ChannelLogo({ c }: { c: Channel }) {
 const SPORT_RE = /sport|bein|\bssc\b|dazn|espn|eurosport|arryadia|alkass|\bnba\b|\bufc\b|رياض|كأس|دوري/i;
 
 export function ChannelsTab({
-  channels: all, favs, onFav, recents, onWatch, onSetFavs, onPlay, initialGroup = "__all", sports = false,
+  channels: all, subs, favs, onFav, recents, onWatch, onSetFavs, onPlay, initialGroup = "__all", sports = false,
 }: {
+  subs: Subscription[];
   channels: Channel[]; favs: string[]; onFav: (id: string) => void;
   recents: string[]; onWatch: (id: string) => void; onSetFavs: (ids: string[]) => void;
   onPlay: (t: PlayTarget) => void; initialGroup?: string; sports?: boolean;
 }) {
   const channels = useMemo(() => (sports ? all.filter((c) => SPORT_RE.test(c.group) || SPORT_RE.test(c.name)) : all), [all, sports]);
   const tv = useIsTV();
+  const [wide, setWide] = useState(() => window.matchMedia("(min-width: 1180px)").matches);
+  useEffect(() => {
+    const m = window.matchMedia("(min-width: 1180px)");
+    const f = () => setWide(m.matches);
+    m.addEventListener("change", f);
+    return () => m.removeEventListener("change", f);
+  }, []);
+  const [focusCh, setFocusCh] = useState<Channel | null>(null);
   const [q, setQ] = useState("");
   const dq = useDeferredValue(q);
   const [group, setGroup] = useState(initialGroup);
@@ -179,7 +245,7 @@ export function ChannelsTab({
 
   return (
     <div className={`h-full min-h-0 px-5 pb-4 flex gap-4 ${tv ? "flex-row" : "flex-col"}`}>
-      {tv && <aside className="w-64 shrink-0 overflow-y-auto scroll-y flex flex-col gap-1.5 pb-2">{cats}</aside>}
+      {tv && <aside className="w-56 shrink-0 overflow-y-auto scroll-y flex flex-col gap-1.5 pb-2">{cats}</aside>}
 
       <section className="flex-1 min-w-0 min-h-0 flex flex-col">
         <div className="relative mb-3 shrink-0">
@@ -221,7 +287,7 @@ export function ChannelsTab({
           >
             {list.slice(0, limit).map((c, i) => (
               <div key={c.id} className="flex items-center gap-2">
-                <button onClick={() => play(i)} className="flex-1 min-w-0 panel rounded-xl flex items-center gap-3 px-3 py-2.5 text-right card-hover">
+                <button onClick={() => play(i)} onFocus={() => tv && setFocusCh(c)} onMouseEnter={() => tv && setFocusCh(c)} className="flex-1 min-w-0 panel rounded-xl flex items-center gap-3 px-3 py-2.5 text-right card-hover focus:ring-4 focus:ring-[var(--accent)]">
                   <span className="w-10 text-center font-display text-lg text-white/60 shrink-0">{c.num ?? i + 1}</span>
                   <ChannelLogo c={c} />
                   <span className="flex-1 min-w-0">
@@ -243,6 +309,7 @@ export function ChannelsTab({
           </div>
         )}
       </section>
+      {tv && wide && <aside className="w-80 shrink-0 overflow-y-auto scroll-y pb-2"><ChannelInfo c={focusCh} subs={subs} /></aside>}
     </div>
   );
 }

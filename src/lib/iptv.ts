@@ -74,6 +74,8 @@ export interface SeriesItem {
 }
 export interface Episode { id: string; title: string; url: string; num: number; season: number }
 
+export interface EpgItem { title: string; desc: string; start: number; end: number }
+
 export class XtreamError extends Error {}
 
 /** HTTP GET that bypasses CORS inside the Android app (native), plain fetch in a browser. */
@@ -226,6 +228,20 @@ export async function fetchSeriesEpisodes(sub: Subscription, seriesId: string): 
   if (Array.isArray(raw)) raw.forEach((g: any, i: number) => (Array.isArray(g) ? g.forEach((e: any) => push(e, i + 1)) : push(g, 1)));
   else if (raw && typeof raw === "object") for (const [k, v] of Object.entries(raw)) (v as any[]).forEach((e) => push(e, Number(k) || 1));
   return out.sort((a, b) => a.season - b.season || a.num - b.num);
+}
+
+export async function fetchShortEpg(sub: Subscription, streamId: string): Promise<EpgItem[]> {
+  const j = await xtreamJson(sub, "get_short_epg", `&stream_id=${encodeURIComponent(streamId)}&limit=3`);
+  const list = j?.epg_listings;
+  if (!Array.isArray(list)) return [];
+  const dec = (v: unknown) => {
+    const t = clean(v);
+    try { return new TextDecoder().decode(Uint8Array.from(atob(t), (c) => c.charCodeAt(0))); } catch { return t; }
+  };
+  return list.map((e: any) => ({
+    title: dec(e.title), desc: dec(e.description),
+    start: Number(e.start_timestamp) || 0, end: Number(e.stop_timestamp) || 0,
+  }));
 }
 
 // ---------------- storage ----------------

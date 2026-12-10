@@ -54,7 +54,7 @@ function useCatalog(kind: "movie" | "series", xsubs: Subscription[]) {
 function Card({ title, cover, year, rating, onClick }: { title: string; cover: string; year: string; rating: string; onClick: () => void }) {
   const [bad, setBad] = useState(false);
   return (
-    <button onClick={onClick} className="text-right min-w-0 card-hover rounded-xl">
+    <button onClick={onClick} className="text-right min-w-0 rounded-xl transition duration-150 focus:scale-110 focus:z-10 focus:ring-4 focus:ring-[var(--accent)] hover:scale-105 relative">
       <div className="aspect-[2/3] rounded-xl overflow-hidden panel relative">
         {cover && !bad ? (
           <img src={cover} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBad(true)} className="w-full h-full object-cover" />
@@ -208,7 +208,7 @@ export function VodTab({ kind, subs, onPlay }: { kind: "movie" | "series"; subs:
         ) : (
           <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto scroll-y pb-4"
             onScroll={(e) => { const el = e.currentTarget; if (el.scrollHeight - el.scrollTop - el.clientHeight < 800) setLimit((l) => (l < list.length ? l + 60 : l)); }}>
-            <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
+            <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 p-2">
               {list.slice(0, limit).map((it) => (
                 <Card key={it.id} title={it.name} cover={it.cover} year={it.year} rating={it.rating}
                   onClick={() => {
